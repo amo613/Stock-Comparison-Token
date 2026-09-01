@@ -1,0 +1,13 @@
+node_modules
+**/node_modules
+.next
+**/.next
+.git
+.env
+.env.*
+*.local
+scripts/measure/.cache
+*.log
+*.tsbuildinfo
+coverage
+.DS_Store

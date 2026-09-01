@@ -1,0 +1,20 @@
+# ws-fanout: WebSocket-Fan-out (tsx-Runtime, kein Build-Schritt).
+# Railway wählt dieses Dockerfile über die Service-Variable RAILWAY_DOCKERFILE_PATH.
+FROM node:24-alpine
+
+WORKDIR /app
+
+COPY package*.json ./
+COPY apps/worker/package.json apps/worker/
+COPY apps/ws-fanout/package.json apps/ws-fanout/
+COPY apps/web/package.json apps/web/
+COPY packages/shared/package.json packages/shared/
+
+RUN npm ci && npm cache clean --force
+
+COPY . .
+
+RUN addgroup -g 1001 -S nodejs && adduser -S nodejs -u 1001
+USER nodejs
+
+CMD ["npx", "tsx", "apps/ws-fanout/src/index.ts"]
