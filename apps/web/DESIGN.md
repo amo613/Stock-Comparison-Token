@@ -1,0 +1,60 @@
+# fairwert — Design-Vertrag (verbindlich für jede UI-Änderung)
+
+Dunkles, präzises **Daten-Terminal** mit Violett als Markenakzent. Die Seite
+verkauft nichts — sie ZEIGT etwas (echte Preise, echte Spreads, echte
+Liquidität). Der Wortmarken-Platzhalter „fairwert_" lebt in `app/layout.tsx`
+(eine Stelle, leicht umbenennbar).
+
+## Verboten (recherchierte KI-Slop-Signale — jedes einzelne ist ein Bug)
+
+- ❌ Blau-zu-Lila-**Gradients** (Hero, Buttons, Text). Violett kommt als
+  präzise Fläche/Linie vor, NIE als Verlauf.
+- ❌ Zentrierter Marketing-Hero mit generischer Headline. Die Startseite ist
+  die Tabelle, kein „Build the Future".
+- ❌ Drei gleiche Feature-Cards nebeneinander. Kennzahlen = `.statstrip`
+  (eine Zeile mit Hairline-Trennern), nie Karten-Raster.
+- ❌ Emoji als Icons, Icon-in-Pastellbox. Icons nur als inline-SVG,
+  stroke 1.5, `currentColor`, sparsam.
+- ❌ Scroll-Fade-Ins / Bewegung ohne Zweck. Animation NUR bei
+  Zustandsänderung: Preis-Flash (`.flash-pos/.flash-neg`), Live-Puls,
+  Aufklapp-Übergänge ≤150 ms.
+- ❌ Buzzword-Copy („nahtlos", „revolutionär", Superlative). Microcopy ist
+  deutsch, konkret, ehrlich: „Referenz eingefroren (Börse geschlossen)",
+  „Preis vor 3 s", „kein Referenzkurs".
+- ❌ Inter als einzige Schrift / Font-Defaults. Wir fahren Instrument Sans
+  (UI) + JetBrains Mono (JEDE Zahl, tabular-nums — keine Ausnahme).
+- ❌ Schatten-Stapel. Tiefe entsteht über Hairlines (`--line`) und
+  Flächenstufen (`--bg0/1/2`), nicht über box-shadows.
+
+## Farben — semantisch strikt
+
+- `--violet*` = Marke + Interaktion (Links, aktive Chips, Buttons, Fokus).
+  **NIE** für Datenrichtung oder Ampel.
+- `--pos/--neg` = Richtung (Spread, Änderung). Grün/Rot nur für Daten.
+- Ampel: `.ampel` mit `data-t="liquid|illiquid|issuer_only|dead"`.
+- Serienfarben pro Emittent: `ISSUER_COLOR` in `lib/fmt.ts` (Chart, Legende,
+  Tabelle konsistent). Referenzlinie: `REFERENCE_COLOR` (neutral).
+
+## Bausteine (globals.css — benutzen, nicht neu erfinden)
+
+`.panel` `.statstrip` `table.data` (+ `td.num` rechtsbündig mono) `.badge`
+`.ampel` `.btn` `.btn-ghost` `.chip[data-active]` `.input` `.label` `.muted`
+`.faint` `.live-dot[data-stale]` `.mono`
+
+## Regeln
+
+1. Zahlen IMMER `lib/fmt.ts` (fmtUsd, fmtBps + bpsClass, fmtAge …) —
+   `null` wird „—", niemals 0.
+2. Jeder Preis trägt seinen Alters-Badge (`fmtAge` aus `src_updated_at` bzw.
+   Message-`ts`). Ehrlichkeit ist Feature Nr. 1.
+3. Spread NIE ohne Ampel-/Liquiditätskontext daneben (Messung 3: −38 % auf
+   einem 2-$-Pool ist kein Signal, sondern ein toter Preis).
+4. Kategorien nie mischen: Spot / Gehebelt / Pre-IPO sind getrennte
+   Abschnitte; Gehebelt immer mit Warnhinweis, Pre-IPO immer mit
+   Rechtsstruktur-Gegenüberstellung.
+5. Dichte vor Weißraum: Das Vorbild ist ein Trading-Terminal (Hyperliquid,
+   Linear-Präzision), kein SaaS-Landing. Asymmetrie ist erwünscht.
+6. Server Components per Default; `'use client'` nur für Chart, Live-Ticker,
+   Filter-Interaktion. Daten in RSC direkt über `@ssc/shared`-Queries.
+7. A11y: echte `<button>`/`<a>`, aria-labels an Icon-Buttons, Kontrast ≥ 4.5
+   für Text (Ampelpunkte haben Textlabel daneben).

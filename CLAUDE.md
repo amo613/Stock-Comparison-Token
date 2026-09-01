@@ -1,0 +1,115 @@
+# Solana Stock Comparison — Projektregeln
+
+Vergleichsplattform für tokenisierte Aktien auf Solana. **`plan.md` ist die
+einzige gültige Fassung** — das Entscheidungsprotokoll (Abschnitt 0) ist
+festgelegt und wird nicht neu verhandelt. Bei Abweichungsbedarf: zurückfragen,
+nie eigenmächtig umbauen. Datenmodell: `schema.sql`.
+
+## Arbeitsweise — IMMER, ohne Ausnahme
+
+Alles nach **Karpathy-Prinzip** und **Ponytail-Prinzip** (Skills in
+`~/.claude/skills/`), dazu Clean Code und YAGNI:
+
+1. **Think before coding** — Annahmen explizit nennen, bei Unklarheit fragen,
+   Tradeoffs offenlegen. Nie still eine Interpretation wählen.
+2. **Ponytail-Leiter** — braucht es das überhaupt (YAGNI)? → existiert es
+   schon im Codebase? → stdlib? → Plattform-Feature/DB-Constraint? →
+   installierte Dependency? → eine Zeile? → erst dann minimaler eigener Code.
+3. **Surgical changes** — nur anfassen, was die Aufgabe verlangt. Kein
+   Drive-by-Refactoring, Stil des Umfelds übernehmen. Jede geänderte Zeile
+   muss auf den Auftrag zurückführbar sein.
+4. **Keine spekulativen Abstraktionen** — kein Interface mit einer
+   Implementierung, keine Konfigurierbarkeit ohne Auftrag, kein Scaffolding
+   "für später".
+5. **Verifizierbare Ziele** — jede Aufgabe bekommt ein Erfolgskriterium, das
+   sich prüfen lässt. Nicht-triviale Logik hinterlässt EINEN kleinen
+   lauffähigen Check. Bewusste Abkürzungen mit bekannter Decke bekommen einen
+   `ponytail:`-Kommentar (Decke + Upgrade-Pfad).
+6. **Bugfix = Root Cause** — vor dem Fix alle Aufrufer lesen; einmal an der
+   gemeinsamen Stelle fixen, nicht Symptom im gemeldeten Pfad.
+
+## Technische Leitplanken (aus plan.md, teuer wenn vergessen)
+
+- **Multiplikator** (Token-2022 Scaled-UI) ist IEEE-754 **f64 little-endian**
+  — als double dekodieren, NICHT u64. Pending-Wert + Wirksamkeitszeitpunkt
+  immer mitlesen.
+- Intern wird IMMER mit **rohen Preisen** gerechnet; skaliert wird nur an der
+  Oberfläche (`skaliert = roh / multiplikator`, `fair = pyth × multiplikator`).
+- **Pyth stale ⇒ kein Spread** (NULL, nie 0), Chart grau. Kein Pyth-Feed ⇒
+  "kein Referenzkurs", nichts still ersetzen.
+- **Kein Spread live**, bevor der Woche-1-Normalisierungsbeweis bestanden ist.
+- Kein Geyser, kein Pool-Decoding, kein permanenter Helius-WebSocket, keine
+  Tiers (Redis-Due-Queue mit Score), `JUPITER_FEE_BPS=0` bis Messung Woche 6.
+- **Neon**: nur Apache-2-Timescale — keine Compression, keine Continuous
+  Aggregates, kein `add_retention_policy`. Rollups + Retention als
+  BullMQ-Jobs. Gepoolte URL für Web, direkte für Migrationen; Scale-to-Zero
+  einplanen (großzügige Timeouts).
+- Jupiter-Rate-Limits gelten **pro Organisation** — mehrere Keys bringen nichts.
+
+**Gemessen am 31.08.2026 (MEASUREMENTS.md — geht vor Annahmen in plan.md §4):**
+- Jupiters `usdPrice` ist **bereits skaliert** ⇒ `roh = usdPrice × multiplikator`
+  (config `usdprice_is_scaled = 1`; Umrechnung NUR über `normalizeUsdPrice`).
+- Tag-Endpunkt: `query=stocks` ist nicht whitelisted (Fehler-Body mit HTTP
+  200!) — der Client geht über `query=verified` + Tag-Filter. Preise dort
+  median ~99 s alt ⇒ Tag-Call NUR für Metadaten, Preise über `/price/v3`.
+- Pyth: Hermes-Preisrouten brauchen `PYTH_API_KEY` (Bearer) — der freie Key
+  authentifiziert, hat aber **kein Equity-Entitlement** (US-Equities seit
+  31.07.2026 nur in Pyth Pro). **Lösung (Messung 6): On-Chain-Push-Oracle**
+  via Helius — 16 Hot-Core-Feeds werden live gepusht (Shard 1); Programm
+  `pythWSnswVUd12oZpeFP8e9CVaEqJg25g1Vtc2biRsT`, PDA `[shard u16 LE, feed_id]`,
+  Decoder in `shared/solana/pyth-onchain.ts`. Hermes-First mit lautem
+  Fallback im pyth-Job; Rest ehrlich ohne Referenz ⇒ kein Spread.
+- xStocks-API ist umgezogen: **`https://api.xstocks.fi/api/v2/public`**
+  (`/assets` paginiert via `?page=N`, `/proof-of-reserves`, `/oracles`);
+  api.backed.fi ist komplett 404. Kein öffentlicher Preis ⇒ issuer_price leer.
+- ScaledUiAmount = TLV-Typ 25, Länge 56 — on-chain bestätigt (AAPLx/AAPLon).
+
+## Konventionen (aus Armins anderen Projekten übernommen)
+
+- TypeScript **strict**, nie abschwächen. **Zod an allen Trust-Boundaries**
+  (API-Input, externe API-Responses), nicht tiefer im Code.
+- Keine stillen Fallbacks; `null` statt erfundener Werte (deckt sich mit
+  plan.md: kein Referenzkurs ⇒ NULL, nie heimlich ersetzen).
+- Preise/Beträge: `numeric`-Strings bzw. BigInt-Disziplin, nie Float im
+  Rechenpfad.
+- npm mit committetem package-lock (nie yarn/pnpm). Quality-Gate-Script
+  `npm run check` = lint + typecheck + test + build.
+- Secrets nur serverseitig aus Env, nie `NEXT_PUBLIC_`, `.env.example` ohne
+  Werte. Railway-Config als Code (`railway.json`).
+- Fehler: eigene Error-Klasse mit `statusCode` statt String-Matching auf
+  `error.message` (Lehre aus dem Testing-Projekt).
+- Commits/Pushes nur nach expliziter Freigabe durch Armin. Conventional
+  Commits mit Scope (`feat(worker): …`).
+
+## Architektur (entschieden 31.08.2026)
+
+**Monorepo (npm workspaces), Feature-Ordner statt Layer-Schichten, Drizzle**
+(kein Controller-Layer — dünne Route-Handler mit Zod, Logik in den
+Feature-Modulen):
+
+```
+apps/
+  web/                Next.js App Router: Frontend + API aus plan.md §12
+    app/api/…         dünne Route-Handler (Next erzwingt Datei-Routing)
+    features/         UI + Logik je Domäne: underlying/ token/ swap/ admin/
+  worker/src/         Feature-Ordner = Job-Domänen:
+    pricing/          sweep.job, scheduler.job (Due-Queue), quotes.job
+    multiplier/       multiplier.job, decoder (f64 LE!)
+    discovery/        discovery.job, classify, Hysterese
+    maintenance/      rollup.job, retention.job (drop_chunks)
+  ws-fanout/src/      klein: index.ts (Redis-Sub → WS, Viewer-Rückkanal)
+packages/shared/src/
+  db/                 schema.ts (Drizzle, einzige Schema-Quelle) + queries/
+  clients/            jupiter.ts, pyth.ts, xstocks.ts, rpc.ts
+```
+
+- Drizzle statt Prisma/Kysely: plan.md verlangt „kein schwerer ORM";
+  Hypertables/Rollups/Retention sind Hand-SQL (drizzle `sql`-Template);
+  initiale Migration = `schema.sql`.
+- TypeScript durchgehend; Neon Postgres (timescaledb) + Redis; Deployment
+  Railway, ein Root-Directory pro Dienst.
+
+## Umgebung
+
+- `.env.local`: `JUPITER_API_KEY`, `NEON_DB_URL`. Neon-MCP-Server ist mit dem
+  Connection-String verbunden (DB-Zugriff direkt über MCP möglich).

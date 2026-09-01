@@ -1,0 +1,12 @@
+import { defineConfig } from 'vitest/config';
+
+export default defineConfig({
+  test: {
+    include: ['{app,lib,features}/**/*.test.ts'],
+    env: {
+      NEON_DB_URL: 'postgresql://test:test@localhost/test',
+      JUPITER_API_KEY: 'test-api-key',
+      ADMIN_TOKEN: 'test-admin-token',
+    },
+  },
+});
