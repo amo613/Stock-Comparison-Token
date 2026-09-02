@@ -401,6 +401,59 @@ export const alert = pgTable(
   (t) => [index('alert_active').on(t.tokenId).where(sql`${t.isActive}`)],
 );
 
+// ---------------------------------------------------------------------------
+// 7. PERPS (PERP-CONCEPT.md) — V1: Off-Chain-Index-Engine. Die Tabellen sind
+// Indexer-Cache/Historie; Source of Truth wird ab H1 das Anchor-Programm.
+// ---------------------------------------------------------------------------
+
+export const perpMarketTypeEnum = pgEnum('perp_market_type', [
+  'index', // M1: Index-Perp auf Underlying (Aktie/Metall) — Index = Referenzrate (TR-bereinigt)
+  'convergence', // M2: Abweichung Wrapper↔fair als Offset-Index 10000+bp
+  'pre_ipo', // M3: liquiditätsgewichteter Wrapper-Composite
+]);
+
+export const perpMarketStatusEnum = pgEnum('perp_market_status', [
+  'active',
+  'reduce_only',
+  'paused',
+  'settlement',
+]);
+
+export const perpMarket = pgTable('perp_market', {
+  id: smallint('id').primaryKey(), // = on-chain market_id (u16)
+  symbol: text('symbol').notNull().unique(), // 'TSLA' | 'CV-TSLAX' | 'SPCX'
+  marketType: perpMarketTypeEnum('market_type').notNull(),
+  underlyingId: bigint('underlying_id', { mode: 'number' })
+    .notNull()
+    .references(() => underlying.id),
+  // M2: der Wrapper, dessen Abweichung gehandelt wird; M1/M3: NULL
+  tokenId: bigint('token_id', { mode: 'number' }).references(() => token.id),
+  status: perpMarketStatusEnum('status').notNull().default('active'),
+  // Eröffnungs-Caps in Zehntel-x (50 = 5x, 20 = 2x); Anzeige + Publisher-Regel
+  maxLeverageOpenX10: smallint('max_leverage_open_x10').notNull().default(50),
+  maxLeverageClosedX10: smallint('max_leverage_closed_x10').notNull().default(20),
+  createdAt: ts('created_at').notNull().defaultNow(),
+});
+
+/** Jeder Index-Tick samt Eingangsdaten — öffentlich herleitbar (P6). Hypertable. */
+export const perpIndexPoint = pgTable(
+  'perp_index_point',
+  {
+    ts: ts('ts').notNull(),
+    marketId: smallint('market_id')
+      .notNull()
+      .references(() => perpMarket.id),
+    // M1/M3: USD je Einheit; M2: Offset-Index (10000 + spread_bp)
+    index: numeric('index', { precision: 20, scale: 6 }).notNull(),
+    conf: numeric('conf', { precision: 20, scale: 6 }), // Band/Unsicherheit, gleiche Einheit
+    phase: text('phase').notNull(), // 'open' | 'closed' | 'halted'
+    quality: smallint('quality').notNull().default(0), // Bitflags: 1 fair_stale, 2 ampel_degraded, 4 wide_conf, 8 clamped
+    leverageMaxX10: smallint('leverage_max_x10').notNull(),
+    inputs: jsonb('inputs'), // Eingangsdaten des Ticks (Quellen, Rohwerte, Zwischenschritte)
+  },
+  (t) => [primaryKey({ columns: [t.marketId, t.ts] })],
+);
+
 export const swapLog = pgTable('swap_log', {
   id: bigserial('id', { mode: 'number' }).primaryKey(),
   ts: ts('ts').notNull().defaultNow(),

@@ -72,6 +72,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
                 <Link href="/">Übersicht</Link>
                 <Link href="/?category=pre_ipo">Pre-IPO</Link>
                 <Link href="/?category=leveraged">Gehebelt</Link>
+                <Link href="/methodik">Methodik</Link>
               </nav>
               <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 12 }}>
                 <Show when="signed-out">

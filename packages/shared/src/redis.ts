@@ -34,6 +34,39 @@ export const activityKey = (mint: string) => `activity:${mint}`;
 export const quoteKey = (mint: string, side: 'buy' | 'sell', sizeUsd: number) =>
   `quote:${mint}:${side}:${sizeUsd}`;
 
+// ---------------------------------------------------------------------------
+// Perps (PERP-CONCEPT.md): Index-Ticks der Off-Chain-Engine (V1) — später
+// spiegelt der Publisher dieselben Werte on-chain.
+// ---------------------------------------------------------------------------
+
+/** Pub/Sub-Kanal je Perp-Markt (eigener Präfix, nicht price:). */
+export const perpChannel = (marketSymbol: string) => `perp:${marketSymbol}`;
+
+/** Letzter Index-Zustand je Markt (JSON = PerpIndexMessage). */
+export const perpIndexKey = (marketId: number) => `perp:index:${marketId}`;
+
+export type PerpPhase = 'open' | 'closed' | 'halted';
+
+/** Quality-Bitflags (perp_index_point.quality) */
+export const PERP_QUALITY = {
+  FAIR_STALE: 1,
+  AMPEL_DEGRADED: 2,
+  WIDE_CONF: 4,
+  CLAMPED: 8,
+} as const;
+
+export interface PerpIndexMessage {
+  marketId: number;
+  symbol: string;
+  marketType: 'index' | 'convergence' | 'pre_ipo';
+  index: number; // M1/M3: USD je Einheit; M2: 10000 + spread_bp
+  conf: number | null;
+  phase: PerpPhase;
+  quality: number; // Bitflags PERP_QUALITY
+  leverageMaxX10: number;
+  ts: string; // ISO
+}
+
 /** Nachricht auf priceChannel — trägt Alter (blockId/updatedAt) fürs Badge. */
 export interface PriceMessage {
   mint: string;

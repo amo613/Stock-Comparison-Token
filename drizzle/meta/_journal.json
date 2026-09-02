@@ -15,6 +15,20 @@
       "when": 1788208362289,
       "tag": "0001_timescale",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1788293787347,
+      "tag": "0002_perp",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1788293787653,
+      "tag": "0003_perp_timescale",
+      "breakpoints": true
     }
   ]
 }

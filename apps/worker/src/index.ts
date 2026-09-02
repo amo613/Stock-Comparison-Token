@@ -8,11 +8,12 @@ import { pricingJobs, pricingLoops } from './pricing/index.ts';
 import { multiplierJobs } from './multiplier/index.ts';
 import { discoveryJobs } from './discovery/index.ts';
 import { maintenanceJobs } from './maintenance/index.ts';
+import { perpJobs } from './perp/index.ts';
 import type { JobCtx, JobDef, LoopDef } from './types.ts';
 
 const QUEUE = 'jobs';
 
-const jobs: JobDef[] = [...pricingJobs, ...multiplierJobs, ...discoveryJobs, ...maintenanceJobs];
+const jobs: JobDef[] = [...pricingJobs, ...multiplierJobs, ...discoveryJobs, ...maintenanceJobs, ...perpJobs];
 const loops: LoopDef[] = [...pricingLoops];
 
 const ctx: JobCtx = { db: getDb(), redis: createRedis(), pub: createRedis() };

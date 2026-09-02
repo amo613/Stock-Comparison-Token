@@ -1,9 +1,17 @@
-// ws-fanout (plan.md §7): Redis Pub/Sub -> WebSocket-Fan-out, Kanal pro Token —
+// ws-fanout (plan.md §7): Redis Pub/Sub -> WebSocket-Fan-out, Kanal pro Token
+// (price:<symbol>) bzw. pro Perp-Markt (perp:<MARKT>, PERP-CONCEPT Kap. 4 C.5) —
 // tausend Besucher derselben Seite kosten exakt einen Poll-Strom.
-// Rückkanal: Subscriptions sind das Viewer-Signal für den Scheduler (plan.md §6).
+// Rückkanal: Token-Subscriptions sind das Viewer-Signal für den Scheduler
+// (plan.md §6); Markt-Kanäle haben keins — der Index tickt unabhängig von Zuschauern.
 import { WebSocket, WebSocketServer } from 'ws';
 import { env } from '@ssc/shared/env';
-import { createRedis, priceChannel, SCHED_TOUCH_CHANNEL, viewersKey } from '@ssc/shared/redis';
+import {
+  createRedis,
+  perpChannel,
+  priceChannel,
+  SCHED_TOUCH_CHANNEL,
+  viewersKey,
+} from '@ssc/shared/redis';
 import { getDb } from '@ssc/shared/db/client';
 import { getConfig } from '@ssc/shared/db/queries/config';
 import { listActiveTokens } from '@ssc/shared/db/queries/tokens';
@@ -28,13 +36,13 @@ const cmd = createRedis(); // Kommandos: viewers-TTL setzen, sched:touch publish
 sub.on('error', (err) => console.error('[ws-fanout] redis sub:', err.message));
 cmd.on('error', (err) => console.error('[ws-fanout] redis cmd:', err.message));
 
+// Registry-Schlüssel = Redis-Kanal (price:<symbol> | perp:<MARKT>).
 const registry = new Registry<WebSocket>();
 const PRICE_PREFIX = priceChannel('');
 
-// Fan-out: GENAU EINE Redis-Subscription pro Symbol, Payload unverändert weiterreichen.
+// Fan-out: GENAU EINE Redis-Subscription pro Kanal, Payload unverändert weiterreichen.
 sub.on('message', (channel: string, message: string) => {
-  if (!channel.startsWith(PRICE_PREFIX)) return;
-  const clients = registry.clients(channel.slice(PRICE_PREFIX.length));
+  const clients = registry.clients(channel);
   if (!clients) return;
   for (const ws of clients) {
     if (ws.readyState === WebSocket.OPEN) ws.send(message);
@@ -46,18 +54,25 @@ const wss = new WebSocketServer({ port: env.WS_PORT, path: '/ws', maxPayload: 10
 const handleMessage = async (ws: WebSocket, raw: string): Promise<void> => {
   const msg = parseClientMessage(raw);
   if (!msg) return; // ungültige Nachricht => ignorieren
-  if (msg.type === 'subscribe') {
-    const mint = mintBySymbol.get(msg.symbol);
+  let mint: string | undefined; // nur Token-Kanäle: Viewer-Signal für den Scheduler
+  if (msg.kind === 'price') {
+    mint = mintBySymbol.get(msg.symbol);
     if (!mint) return; // unbekanntes Symbol => Subscription ignorieren
-    if (!registry.subscribe(ws, msg.symbol)) return;
-    // Erster Subscriber: Poll-Strom öffnen + Viewer-Signal (stärkste Scheduler-Info).
-    await sub.subscribe(priceChannel(msg.symbol));
-    await cmd.set(viewersKey(mint), '1', 'EX', viewerTtlS);
-    await cmd.publish(SCHED_TOUCH_CHANNEL, mint); // sofort fällig stellen
-  } else if (registry.unsubscribe(ws, msg.symbol)) {
+  }
+  const channel = msg.kind === 'price' ? priceChannel(msg.symbol) : perpChannel(msg.symbol);
+  if (msg.type === 'subscribe') {
+    if (!registry.subscribe(ws, channel)) return;
+    // Erster Subscriber: Strom öffnen; Token-Kanal zusätzlich Viewer-Signal
+    // (stärkste Scheduler-Info). Markt-Kanäle: kein Lookup, kein Touch.
+    await sub.subscribe(channel);
+    if (mint) {
+      await cmd.set(viewersKey(mint), '1', 'EX', viewerTtlS);
+      await cmd.publish(SCHED_TOUCH_CHANNEL, mint); // sofort fällig stellen
+    }
+  } else if (registry.unsubscribe(ws, channel)) {
     // Letzter weg: nur Redis-Sub beenden; viewers-Key NICHT löschen —
     // die TTL ist die Abklingzeit (plan.md: 60 s).
-    await sub.unsubscribe(priceChannel(msg.symbol));
+    await sub.unsubscribe(channel);
   }
 };
 
@@ -71,10 +86,8 @@ wss.on('connection', (ws) => {
     handleMessage(ws, data.toString()).catch((err) => console.error('[ws-fanout] message:', err));
   });
   ws.on('close', () => {
-    for (const symbol of registry.removeClient(ws)) {
-      sub
-        .unsubscribe(priceChannel(symbol))
-        .catch((err) => console.error('[ws-fanout] unsubscribe:', err));
+    for (const channel of registry.removeClient(ws)) {
+      sub.unsubscribe(channel).catch((err) => console.error('[ws-fanout] unsubscribe:', err));
     }
   });
 });
@@ -93,10 +106,11 @@ const heartbeat = setInterval(() => {
   }
 }, 30_000);
 
-// Viewer-TTL: EIN Interval refresht alle Symbole mit Subscribern (30 s < TTL).
+// Viewer-TTL: EIN Interval refresht alle Token-Kanäle mit Subscribern (30 s < TTL).
 const ttlRefresh = setInterval(() => {
-  for (const symbol of registry.symbols()) {
-    const mint = mintBySymbol.get(symbol);
+  for (const channel of registry.channels()) {
+    if (!channel.startsWith(PRICE_PREFIX)) continue; // perp:-Kanäle haben kein Viewer-Signal
+    const mint = mintBySymbol.get(channel.slice(PRICE_PREFIX.length));
     if (!mint) continue;
     cmd
       .set(viewersKey(mint), '1', 'EX', viewerTtlS)

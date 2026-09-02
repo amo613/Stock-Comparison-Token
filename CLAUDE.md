@@ -109,7 +109,24 @@ packages/shared/src/
 - TypeScript durchgehend; Neon Postgres (timescaledb) + Redis; Deployment
   Railway, ein Root-Directory pro Dienst.
 
+## Perps (ab 02.09.2026)
+
+**`PERP-CONCEPT.md` ist der verbindliche Bauplan für alles Perp-bezogene**
+(Entscheidungsprotokoll P/K/E vorneweg — nicht neu verhandeln; E1: M1 =
+24/5 mit Sa/So zu, M2/M3 = 24/7; E2: Positionen laufen unangetastet weiter,
+kein Zwangs-Deleverage). Marktlage/Begründungen: `PERPS-RESEARCH.md`.
+Vorlauf (bis 27.09.) baut NUR Off-Chain (Index-Engine, Kanal, API,
+Methodik, Wallet-Anbindung, Wegwerf-Spikes); **das Anchor-Programm-Repo
+startet frisch am 28.09.** (Colosseum wertet Hackathon-Arbeit). Kontrakte:
+`shared/redis.ts` (perpChannel/PerpIndexMessage/PERP_QUALITY),
+`shared/db/schema.ts` (perp_market, perp_index_point).
+
 ## Umgebung
 
-- `.env.local`: `JUPITER_API_KEY`, `NEON_DB_URL`. Neon-MCP-Server ist mit dem
-  Connection-String verbunden (DB-Zugriff direkt über MCP möglich).
+- `.env.local`: `JUPITER_API_KEY`, `NEON_DB_URL`, `JUPITER_REFERRAL_ACCOUNT`,
+  `HELIUS_RPC_URL`, `PYTH_API_KEY`, `FINNHUB_API_KEY`, Clerk-Keys,
+  `SOLANA_PAYER_SECRET_KEY`/`_PUBKEY` (Devnet-Hot-Key — vor Mainnet
+  rotieren). Neon-MCP-Server ist mit dem Connection-String verbunden.
+- Produktion läuft auf Railway (worker, ws-fanout, web, Redis) aus
+  `amo613/Stock-Comparison-Token` main; lokale Worker NICHT parallel starten
+  (Jupiter-Org-Limit ⇒ 429).
