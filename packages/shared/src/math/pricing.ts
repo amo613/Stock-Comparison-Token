@@ -48,17 +48,40 @@ export interface IntervalInputs {
   volatilityActive: boolean;
   /** Pyth stale (Börse zu) => Referenz steht, Faktor runter */
   marketOpen: boolean;
+  /** Handelbarkeits-Ampel des Tokens (Hebel 1, 02.09.2026): tote Token selten pollen */
+  tradability?: 'liquid' | 'illiquid' | 'issuer_only' | 'dead';
 }
 
 /** Aktivität monoton in Tradern, 1..10. ponytail: einfache Heuristik, Regler in config. */
 export const activityFactor = (tradersEma: number): number =>
   Math.min(10, 1 + Math.max(0, tradersEma) / 10);
 
+/**
+ * Hebel 1 (Rate-Budget): 662 issuer_only + 494 illiquid Token bewegen sich
+ * stunden- bis tagelang nicht — sie mit 60 s zu pollen verbrannte ~0,5 RPS.
+ * Viewer-Signal stellt jeden Token trotzdem sofort fällig.
+ */
+export const tradabilityFactor = (t: IntervalInputs['tradability']): number => {
+  switch (t) {
+    case 'illiquid':
+      return 0.2; // 5× länger
+    case 'issuer_only':
+    case 'dead':
+      return 0.05; // 20× länger
+    default:
+      return 1;
+  }
+};
+
+/** Obergrenze, damit „tot" nie „nie" heißt (30 min). */
+const MAX_INTERVAL_MS = 30 * 60_000;
+
 export const computeIntervalMs = (i: IntervalInputs): number => {
   const factor =
     activityFactor(i.tradersEma) *
     (i.viewerActive ? i.viewerFactor : 1) *
     (i.volatilityActive ? 4 : 1) *
-    (i.marketOpen ? 1 : 0.25);
-  return Math.max(i.minMs, Math.round(i.baseMs / factor));
+    (i.marketOpen ? 1 : 0.25) *
+    (i.viewerActive ? 1 : tradabilityFactor(i.tradability));
+  return Math.min(MAX_INTERVAL_MS, Math.max(i.minMs, Math.round(i.baseMs / factor)));
 };

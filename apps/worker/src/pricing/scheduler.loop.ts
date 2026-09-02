@@ -121,6 +121,7 @@ const tick = async ({ db, redis, pub }: JobCtx, cfg: AppConfig): Promise<void> =
       viewerFactor: cfg.viewer_factor,
       volatilityActive: volKeyActive || d.volatile,
       marketOpen: !d.refStale,
+      tradability: t.tradability, // Hebel 1: tote Token selten pollen
     });
     wp.zadd(DUE_QUEUE_KEY, now + intervalMs, mint);
 

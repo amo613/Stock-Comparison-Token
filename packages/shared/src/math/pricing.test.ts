@@ -89,6 +89,15 @@ describe('scheduler interval (plan.md §6)', () => {
     expect(computeIntervalMs({ ...base, marketOpen: false })).toBe(240000);
   });
 
+  it('Hebel 1: tote/illiquide Token werden selten gepollt, Viewer hebt das auf', () => {
+    expect(computeIntervalMs({ ...base, tradability: 'illiquid' })).toBe(300_000); // 5 min
+    expect(computeIntervalMs({ ...base, tradability: 'issuer_only' })).toBe(1_200_000); // 20 min
+    expect(computeIntervalMs({ ...base, tradability: 'dead', marketOpen: false })).toBe(1_800_000); // Deckel 30 min
+    expect(computeIntervalMs({ ...base, tradability: 'liquid' })).toBe(60_000);
+    // Seite offen ⇒ Ampel egal, Viewer-Faktor greift voll
+    expect(computeIntervalMs({ ...base, tradability: 'dead', viewerActive: true })).toBe(6_000);
+  });
+
   it('activity factor is bounded 1..10', () => {
     expect(activityFactor(0)).toBe(1);
     expect(activityFactor(10_000)).toBe(10);

@@ -23,6 +23,9 @@ import { z } from 'zod';
 const envSchema = z.object({
   NEON_DB_URL: z.string().min(1),
   JUPITER_API_KEY: z.string().min(1),
+  // Zweites Jupiter-Profil mit EIGENEM Limit (gemessen 02.09.2026: getrennte
+  // 429-Töpfe). Rollen: A = Preise/Tag, B = Ultra. Fehlt B, läuft alles über A.
+  JUPITER_API_KEY_2: z.string().optional(),
   JUPITER_REFERRAL_ACCOUNT: z.string().optional(),
   REDIS_URL: z.string().default('redis://localhost:6379'),
   // Hermes verlangt seit 26.08.2026 einen Key für alle Preis-Routen (Messung 5).

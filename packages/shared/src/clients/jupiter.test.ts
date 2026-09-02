@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getPrices, getTaggedTokens, ultraOrder } from './jupiter.ts';
+import { getPrices, getTaggedTokens, jupiterHooks, ultraOrder } from './jupiter.ts';
 
 const mockFetch = (body: unknown) => {
   // Pro Aufruf eine frische Response — ein Body ist nur einmal lesbar.
@@ -65,6 +65,32 @@ describe('jupiter client', () => {
     expect(url).toContain('referralAccount=RefAcc');
     expect(url).toContain('referralFee=20');
     expect(url).toContain('taker=wallet1');
+  });
+
+  it('Key-Pool: Preise über Key A, Ultra über Key B (zwei Profile, zwei Töpfe)', async () => {
+    const fn = mockFetch({ requestId: 'r', transaction: null, inAmount: '1', outAmount: '1' });
+    await ultraOrder({ inputMint: 'in', outputMint: 'out', amount: '1' });
+    expect((fn.mock.calls[0]![1].headers as Record<string, string>)['x-api-key']).toBe('test-api-key-2');
+    await getPrices(['m1']);
+    expect((fn.mock.calls[1]![1].headers as Record<string, string>)['x-api-key']).toBe('test-api-key');
+  });
+
+  it('429 auf dem Rollen-Key ⇒ einmaliger Failover auf den anderen Key, Hook sieht beide', async () => {
+    const fn = vi
+      .fn()
+      .mockImplementationOnce(() => Promise.resolve(new Response('rate limited', { status: 429 })))
+      .mockImplementationOnce(() => Promise.resolve(new Response(JSON.stringify({ m1: { usdPrice: 1 } }), { status: 200 })));
+    vi.stubGlobal('fetch', fn);
+    const seen: { key: string; status: number; failover: boolean }[] = [];
+    jupiterHooks.onCall = (i) => seen.push({ key: i.key, status: i.status, failover: i.failover });
+    const prices = await getPrices(['m1']);
+    expect(prices.m1?.usdPrice).toBe(1);
+    expect((fn.mock.calls[1]![1].headers as Record<string, string>)['x-api-key']).toBe('test-api-key-2');
+    expect(seen).toEqual([
+      { key: 'A', status: 429, failover: false },
+      { key: 'B', status: 200, failover: true },
+    ]);
+    jupiterHooks.onCall = undefined;
   });
 
   it('throws with status on HTTP errors', async () => {

@@ -67,6 +67,20 @@ export interface PerpIndexMessage {
   ts: string; // ISO
 }
 
+// ---------------------------------------------------------------------------
+// Jupiter-Budget messen (Hebel 3, 02.09.2026): Zähler je Key und Minute,
+// worker UND web zählen in dieselben Keys; Methodik-Seite liest sie.
+// ---------------------------------------------------------------------------
+
+/** Minuten-Bucket (UTC) als 'YYYYMMDDHHmm'. */
+export const minuteBucket = (d = new Date()): string => d.toISOString().slice(0, 16).replace(/[-T:]/g, '');
+
+/** Calls je Jupiter-Key und Minute; `status429` zählt Rate-Limit-Treffer separat. */
+export const jupiterBudgetKey = (key: 'A' | 'B', bucket: string, kind: 'calls' | '429' = 'calls') =>
+  `jup:${kind}:${key}:${bucket}`;
+
+export const JUPITER_BUDGET_TTL_S = 3 * 3600;
+
 /** Nachricht auf priceChannel — trägt Alter (blockId/updatedAt) fürs Badge. */
 export interface PriceMessage {
   mint: string;

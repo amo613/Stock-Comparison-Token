@@ -7,6 +7,7 @@ export default defineConfig({
     env: {
       NEON_DB_URL: 'postgresql://test:test@localhost/test',
       JUPITER_API_KEY: 'test-api-key',
+      JUPITER_API_KEY_2: 'test-api-key-2',
       JUPITER_REFERRAL_ACCOUNT: 'TestReferralAccount1111111111111111111111111',
       FINNHUB_API_KEY: 'test-finnhub-key',
     },

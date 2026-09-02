@@ -5,17 +5,57 @@ import { env } from '../env.ts';
 
 const BASE = 'https://api.jup.ag';
 
-const jupFetch = async <T>(path: string, init?: RequestInit): Promise<T> => {
-  const res = await fetch(`${BASE}${path}`, {
+// ---------------------------------------------------------------------------
+// Key-Pool (02.09.2026): zwei Profile = zwei getrennte 1-RPS-Töpfe (gemessen:
+// Key A im 429 ⇒ Key B sofort 200). Statische Rollen statt Rate-Roulette —
+// A = Preise/Tag (Scheduler, Sweep), B = Ultra (Quotes, M2, Web-Orders);
+// bei 429 einmaliger Failover auf den anderen Key. Jeder Call meldet sich
+// über `jupiterHooks.onCall` (Hebel 3: Budget messen statt schätzen).
+// ---------------------------------------------------------------------------
+
+export type JupiterRole = 'prices' | 'ultra';
+export type JupiterKeyLabel = 'A' | 'B';
+
+export interface JupiterCallInfo {
+  role: JupiterRole;
+  key: JupiterKeyLabel;
+  path: string; // ohne Query
+  status: number; // HTTP-Status (0 = Netzfehler)
+  failover: boolean; // zweiter Versuch mit dem anderen Key
+}
+
+/** Prozessweiter Hook — worker/web registrieren hier ihren Redis-Zähler. */
+export const jupiterHooks: { onCall?: (info: JupiterCallInfo) => void } = {};
+
+const keys = (): Record<JupiterKeyLabel, string> => ({
+  A: env.JUPITER_API_KEY,
+  B: env.JUPITER_API_KEY_2 ?? env.JUPITER_API_KEY,
+});
+
+/** Rolle → bevorzugter Key. Ohne zweites Profil ist B = A. */
+export const keyForRole = (role: JupiterRole): JupiterKeyLabel =>
+  role === 'ultra' && env.JUPITER_API_KEY_2 ? 'B' : 'A';
+
+const other = (k: JupiterKeyLabel): JupiterKeyLabel => (k === 'A' ? 'B' : 'A');
+
+const attempt = async (path: string, key: JupiterKeyLabel, init?: RequestInit) =>
+  fetch(`${BASE}${path}`, {
     ...init,
-    headers: {
-      'x-api-key': env.JUPITER_API_KEY,
-      'content-type': 'application/json',
-      ...init?.headers,
-    },
+    headers: { 'x-api-key': keys()[key], 'content-type': 'application/json', ...init?.headers },
   });
+
+const jupFetch = async <T>(path: string, role: JupiterRole, init?: RequestInit): Promise<T> => {
+  const shortPath = path.split('?')[0] ?? path;
+  let key = keyForRole(role);
+  let res = await attempt(path, key, init);
+  jupiterHooks.onCall?.({ role, key, path: shortPath, status: res.status, failover: false });
+  if (res.status === 429 && keys()[other(key)] !== keys()[key]) {
+    key = other(key);
+    res = await attempt(path, key, init);
+    jupiterHooks.onCall?.({ role, key, path: shortPath, status: res.status, failover: true });
+  }
   if (!res.ok) {
-    throw new Error(`jupiter ${path.split('?')[0]}: HTTP ${res.status} ${await res.text()}`);
+    throw new Error(`jupiter ${shortPath}: HTTP ${res.status} ${await res.text()}`);
   }
   return (await res.json()) as T;
 };
@@ -48,7 +88,7 @@ export interface JupiterToken {
  * ~4,5 MB) + Client-Filter auf tags — ergibt exakt die ~1.190 stocks-Token.
  */
 export const getTaggedTokens = async (tag = 'stocks'): Promise<JupiterToken[]> => {
-  const body = await jupFetch<unknown>('/tokens/v2/tag?query=verified');
+  const body = await jupFetch<unknown>('/tokens/v2/tag?query=verified', 'prices');
   if (!Array.isArray(body)) {
     // Fehler-Body trotz HTTP 200 (Jupiter-Eigenheit) — nie still weiterreichen.
     throw new Error(`jupiter tag endpoint: unexpected body ${JSON.stringify(body).slice(0, 200)}`);
@@ -67,7 +107,7 @@ export interface JupiterPrice {
 export const getPrices = async (mints: string[]): Promise<Record<string, JupiterPrice>> => {
   if (mints.length === 0) return {};
   if (mints.length > 50) throw new Error('price/v3: max 50 mints per call');
-  return jupFetch<Record<string, JupiterPrice>>(`/price/v3?ids=${mints.join(',')}`);
+  return jupFetch<Record<string, JupiterPrice>>(`/price/v3?ids=${mints.join(',')}`, 'prices');
 };
 
 // ---------------------------------------------------------------------------
@@ -109,7 +149,7 @@ export const ultraOrder = (p: UltraOrderParams): Promise<UltraOrder> => {
     params.set('referralAccount', p.referralAccount);
     params.set('referralFee', String(p.referralFee));
   }
-  return jupFetch<UltraOrder>(`/ultra/v1/order?${params}`);
+  return jupFetch<UltraOrder>(`/ultra/v1/order?${params}`, 'ultra');
 };
 
 export interface UltraExecuteResult {
@@ -120,7 +160,7 @@ export interface UltraExecuteResult {
 }
 
 export const ultraExecute = (signedTransaction: string, requestId: string) =>
-  jupFetch<UltraExecuteResult>('/ultra/v1/execute', {
+  jupFetch<UltraExecuteResult>('/ultra/v1/execute', 'ultra', {
     method: 'POST',
     body: JSON.stringify({ signedTransaction, requestId }),
   });

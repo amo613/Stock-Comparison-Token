@@ -10,6 +10,7 @@ import { MARKET_TYPE_LABEL, PHASE_LABEL, QUALITY_LABEL } from '../../features/pe
 import { getDb } from '../../lib/db.ts';
 import { bpsClass, fmtAge, fmtBps, fmtNum, fmtUsd } from '../../lib/fmt.ts';
 import { getRedis } from '../../lib/redis.ts';
+import { jupiterBudgetKey, minuteBucket } from '@ssc/shared/redis';
 
 export const dynamic = 'force-dynamic';
 
@@ -86,8 +87,35 @@ const IndexCell = ({ m }: { m: PerpMarketRow }) => {
 const confText = (m: PerpMarketRow): string =>
   m.conf == null ? '—' : m.marketType === 'convergence' ? `${fmtNum(m.conf)} bp` : fmtUsd(m.conf);
 
+/** Hebel 3: Jupiter-Calls der letzten abgeschlossenen Minute je Key (Redis, tolerant). */
+const loadJupiterBudget = async () => {
+  const bucket = minuteBucket(new Date(Date.now() - 60_000));
+  const keys = (['A', 'B'] as const).flatMap((k) => [
+    jupiterBudgetKey(k, bucket),
+    jupiterBudgetKey(k, bucket, '429'),
+  ]);
+  try {
+    const raw = await Promise.race([
+      getRedis().mget(...keys),
+      new Promise<null>((r) => setTimeout(() => r(null), 1500)),
+    ]);
+    if (!raw) return null;
+    const n = (v: string | null) => Number(v ?? 0);
+    return {
+      bucket,
+      A: { calls: n(raw[0] ?? null), rateLimited: n(raw[1] ?? null) },
+      B: { calls: n(raw[2] ?? null), rateLimited: n(raw[3] ?? null) },
+    };
+  } catch {
+    return null;
+  }
+};
+
 export default async function MethodikPage() {
-  const markets = await listPerpMarkets(getDb(), getRedis());
+  const [markets, budget] = await Promise.all([
+    listPerpMarkets(getDb(), getRedis()),
+    loadJupiterBudget(),
+  ]);
   const now = new Date();
 
   return (
@@ -352,6 +380,40 @@ conf_M3  = Dispersion der Wrapper-Preise um den Index`}</Formel>
               ))}
             </tbody>
           </table>
+        )}
+      </Abschnitt>
+
+      <Abschnitt id="budget" title="7 · Jupiter-Budget — gemessen, nicht geschätzt">
+        <p className="muted" style={{ margin: '6px 0 12px' }}>
+          Zwei Profile, zwei getrennte Limits (je 1 Call/s): Key A trägt Preise und Registry,
+          Key B die Ultra-Quotes. Gezählt wird jeder Call aus Worker und Web, hier die letzte
+          abgeschlossene Minute.
+        </p>
+        {budget == null ? (
+          <p className="faint">Zähler nicht erreichbar (Redis).</p>
+        ) : (
+          <div className="statstrip">
+            <div>
+              <div className="label">Key A · Preise</div>
+              <div className="value">{fmtNum(budget.A.calls)}/min</div>
+              <div className="faint" style={small}>
+                429: {fmtNum(budget.A.rateLimited)} · Limit 60/min
+              </div>
+            </div>
+            <div>
+              <div className="label">Key B · Ultra</div>
+              <div className="value">{fmtNum(budget.B.calls)}/min</div>
+              <div className="faint" style={small}>
+                429: {fmtNum(budget.B.rateLimited)} · Limit 60/min
+              </div>
+            </div>
+            <div>
+              <div className="label">Minute (UTC)</div>
+              <div className="value mono" style={{ fontSize: 14 }}>
+                {budget.bucket.replace(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})$/, '$3.$2.$1 $4:$5')}
+              </div>
+            </div>
+          </div>
         )}
       </Abschnitt>
     </main>

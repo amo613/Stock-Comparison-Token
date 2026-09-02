@@ -1,7 +1,8 @@
 // Worker-Bootstrap: registriert alle Feature-Jobs (BullMQ) und startet die
 // Dauerläufer (Scheduler). Ein Prozess, eine Queue, Dispatch nach Job-Name.
 import { Queue, Worker } from 'bullmq';
-import { createRedis } from '@ssc/shared/redis';
+import { createRedis, JUPITER_BUDGET_TTL_S, jupiterBudgetKey, minuteBucket } from '@ssc/shared/redis';
+import { jupiterHooks } from '@ssc/shared/clients/jupiter';
 import { getDb } from '@ssc/shared/db/client';
 import { getConfig } from '@ssc/shared/db/queries/config';
 import { pricingJobs, pricingLoops } from './pricing/index.ts';
@@ -17,6 +18,30 @@ const jobs: JobDef[] = [...pricingJobs, ...multiplierJobs, ...discoveryJobs, ...
 const loops: LoopDef[] = [...pricingLoops];
 
 const ctx: JobCtx = { db: getDb(), redis: createRedis(), pub: createRedis() };
+
+// Hebel 3: jeden Jupiter-Call zählen (je Key, je Minute) — Budget messen
+// statt schätzen. Feuer-und-vergessen, ein Zählerfehler stoppt keinen Job.
+jupiterHooks.onCall = ({ key, status }) => {
+  const b = minuteBucket();
+  const p = ctx.redis.pipeline();
+  p.incr(jupiterBudgetKey(key, b)).expire(jupiterBudgetKey(key, b), JUPITER_BUDGET_TTL_S);
+  if (status === 429) {
+    p.incr(jupiterBudgetKey(key, b, '429')).expire(jupiterBudgetKey(key, b, '429'), JUPITER_BUDGET_TTL_S);
+  }
+  p.exec().catch(() => {});
+};
+setInterval(async () => {
+  const b = minuteBucket(new Date(Date.now() - 60_000)); // abgeschlossene Minute
+  const [a, bb, a429, b429] = await ctx.redis.mget(
+    jupiterBudgetKey('A', b),
+    jupiterBudgetKey('B', b),
+    jupiterBudgetKey('A', b, '429'),
+    jupiterBudgetKey('B', b, '429'),
+  );
+  console.log(
+    `[jupiter] Minute ${b}: Key A ${a ?? 0}/min (429: ${a429 ?? 0}) · Key B ${bb ?? 0}/min (429: ${b429 ?? 0})`,
+  );
+}, 60_000).unref();
 const cfg = await getConfig(ctx.db);
 
 const queue = new Queue(QUEUE, { connection: createRedis() });
