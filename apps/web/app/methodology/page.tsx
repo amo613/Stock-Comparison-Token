@@ -15,13 +15,13 @@ import { jupiterBudgetKey, minuteBucket } from '@ssc/shared/redis';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Methodik',
-  description: 'Wie Referenzrate und Perp-Indizes entstehen — Formeln, Quellen, Phasen, Flags.',
+  title: 'Methodology',
+  description: 'How the reference rate and the perp indices are derived — formulas, sources, phases, flags.',
 };
 
 const small = { fontSize: 10.5, lineHeight: 1.4 } as const;
 
-const Abschnitt = ({ id, title, children }: { id: string; title: string; children: ReactNode }) => (
+const Section = ({ id, title, children }: { id: string; title: string; children: ReactNode }) => (
   <section id={id} style={{ marginTop: 40 }}>
     <h2 style={{ margin: 0 }}>{title}</h2>
     {children}
@@ -29,7 +29,7 @@ const Abschnitt = ({ id, title, children }: { id: string; title: string; childre
 );
 
 /** Formeln in Mono, als Block — kein Fließtext. */
-const Formel = ({ children }: { children: string }) => (
+const Formula = ({ children }: { children: string }) => (
   <pre
     className="panel"
     style={{ margin: '12px 0 0', padding: '12px 16px', fontSize: 12.5, lineHeight: 1.7, overflowX: 'auto' }}
@@ -61,10 +61,10 @@ const Code = ({ children }: { children: ReactNode }) => (
 );
 
 const FLAGS: [number, string, string, string][] = [
-  [1, 'fair_stale', 'Referenz älter als ihre Schwelle oder Börse zu', 'M1: Markt geschlossen/angehalten · M2: Index zeigt die Wochenend-Basis'],
-  [2, 'ampel_degraded', 'Wrapper unter Ampel „liquide“ (Hysterese bestätigt)', 'kein Open, Markt angehalten, Wind-down'],
-  [4, 'wide_conf', 'conf über dem Gate oder Quotes uneins', 'kein Open'],
-  [8, 'clamped', 'Update auf den Band-Clamp begrenzt', 'echter Gap preist treppauf ein, kein Einzel-Print schlägt durch'],
+  [1, 'fair_stale', 'Reference older than its threshold, or the market is closed', 'M1: market closed/halted · M2: index shows the weekend basis'],
+  [2, 'ampel_degraded', 'Wrapper below the “liquid” tradability tier (hysteresis confirmed)', 'no opens, market halted, wind-down'],
+  [4, 'wide_conf', 'conf above the gate, or quotes disagree', 'no opens'],
+  [8, 'clamped', 'Update limited to the band clamp', 'a real gap is priced in step by step, no single print gets through'],
 ];
 
 const historyHref = (symbol: string) => `/api/perp/markets/${symbol}/index-history?range=1h&inputs=1`;
@@ -111,7 +111,7 @@ const loadJupiterBudget = async () => {
   }
 };
 
-export default async function MethodikPage() {
+export default async function MethodologyPage() {
   const [markets, budget] = await Promise.all([
     listPerpMarkets(getDb(), getRedis()),
     loadJupiterBudget(),
@@ -120,168 +120,169 @@ export default async function MethodikPage() {
 
   return (
     <main>
-      <h1>Methodik</h1>
+      <h1>Methodology</h1>
       <p className="muted" style={{ margin: '4px 0 0', maxWidth: 760 }}>
-        Wie Referenzrate und Perp-Indizes entstehen. Jeder Indexwert ist aus öffentlichen Quellen
-        herleitbar: Formeln und Parameter stehen hier, jeder Tick liegt samt Eingangsdaten in der
-        API. Stand: V1, Off-Chain-Index-Engine — On-Chain-Publishing folgt.
+        How the reference rate and the perp indices are derived. Every index value can be
+        reproduced from public sources: formulas and parameters are listed here, and every tick is
+        stored in the API together with its inputs. Status: V1, off-chain index engine — on-chain
+        publishing follows.
       </p>
 
-      <Abschnitt id="referenzrate" title="1 · Referenzrate — der faire Wert eines Wrappers">
-        <Formel>{`fair          = referenzkurs × multiplikator        fairer Wert des Tokens, in rohen Preiseinheiten
-skaliert      = roh / multiplikator                 angezeigter Preis „je Aktie“
-abweichung_bp = (roh / fair − 1) × 10 000           Spread vs. fair — NULL, wenn die Referenz stale ist oder fehlt`}</Formel>
+      <Section id="reference" title="1 · Reference rate — the fair value of a wrapper">
+        <Formula>{`fair          = reference_price × multiplier      fair value of the token, in raw price units
+scaled        = raw / multiplier                   displayed price “per share”
+deviation_bp  = (raw / fair − 1) × 10 000          spread vs. fair — NULL when the reference is stale or missing`}</Formula>
         <Def
           rows={[
             [
-              'Multiplikator',
+              'Multiplier',
               <>
-                Token-2022 Scaled-UI-Amount-Extension (TLV-Typ 25), direkt aus dem Mint gelesen,
-                dekodiert als IEEE-754 <Code>f64</Code> little-endian. Pending-Wert und
-                Wirksamkeitszeitpunkt werden mitgelesen — ein Split ändert den Multiplikator, nicht
-                den Kurs.
+                Token-2022 scaled-UI-amount extension (TLV type 25), read directly from the mint,
+                decoded as IEEE-754 <Code>f64</Code> little-endian. The pending value and its
+                effective time are read as well — a split changes the multiplier, not the price.
               </>,
             ],
             [
-              'Referenzkurs · live',
+              'Reference price · live',
               <>
-                Pyth Push-Oracle on-chain (Programm{' '}
-                <Code>pythWSnswVUd12oZpeFP8e9CVaEqJg25g1Vtc2biRsT</Code>, Shard 1, PDA{' '}
-                <Code>[shard u16 LE, feed_id]</Code>) für 16 Hot-Core-Feeds, alle 10 s gelesen.
-                Label auf der Seite: „Pyth · on-chain, live“.
+                Pyth push oracle on-chain (program{' '}
+                <Code>pythWSnswVUd12oZpeFP8e9CVaEqJg25g1Vtc2biRsT</Code>, shard 1, PDA{' '}
+                <Code>[shard u16 LE, feed_id]</Code>) for 16 hot-core feeds, read every 10 s.
+                Label on the page: “Pyth · on-chain, live”.
               </>,
             ],
             [
-              'Referenzkurs · verzögert',
-              'Finnhub-Quotes (bis ~15 min verzögert) für den Long-Tail. Label: „Finnhub · verzögert“.',
+              'Reference price · delayed',
+              'Finnhub quotes (delayed by up to ~15 min) for the long tail. Label: “Finnhub · delayed”.',
             ],
             [
               'Staleness',
               <>
-                Pyth: <Code>publish_time</Code> älter als 15 min ⇒ stale. Finnhub: älter als 45 min
-                ⇒ stale. Beim Lesen wird erneut geprüft — ein stehender Job kann keinen „frischen“
-                Wert hinterlassen.
+                Pyth: <Code>publish_time</Code> older than 15 min ⇒ stale. Finnhub: older than
+                45 min ⇒ stale. The check is repeated on read — a stalled job cannot leave a
+                “fresh” value behind.
               </>,
             ],
             [
-              'NULL-Politik',
-              'Stale ⇒ kein Spread (NULL, nie 0), Chart grau. Kein Feed ⇒ „kein Referenzkurs“. Nichts wird still ersetzt.',
+              'NULL policy',
+              'Stale ⇒ no spread (NULL, never 0), chart greyed out. No feed ⇒ “no reference price”. Nothing is silently substituted.',
             ],
           ]}
         />
-      </Abschnitt>
+      </Section>
 
-      <Abschnitt id="m1" title="2 · M1 — Index-Perp auf das Underlying">
-        <Formel>{`index_M1 = referenzkurs_pyth × adjustment_factor
-adjustment_factor = 1,0 bis zur ersten Corporate Action; Splits und ordentliche Dividenden werden bereinigt (Pyth ist nicht splitbereinigt)`}</Formel>
+      <Section id="m1" title="2 · M1 — index perp on the underlying">
+        <Formula>{`index_M1 = reference_price_pyth × adjustment_factor
+adjustment_factor = 1.0 until the first corporate action; splits and ordinary dividends are adjusted (Pyth is not split-adjusted)`}</Formula>
         <Def
           rows={[
             [
-              'Phasen · 24/5',
+              'Phases · 24/5',
               <>
-                Mo–Fr rund um die Uhr <Code>open</Code>: Handelszeit (9:30–16:00 ET) mit dem
-                Börsenkurs, nachts mit echten Overnight-Preisen aus demselben Pyth-Feed. Sa/So
-                (Fr 20:00 ET bis So 20:00 ET) <Code>closed</Code>: Referenz eingefroren, kein
-                Handel — auch kein Reduce-only, weil Schließen gegen einen eingefrorenen Kurs eine
-                Gratis-Option gegen den Vault wäre. <Code>halted</Code>: Quelle steht,
-                Drift-Breaker ausgelöst oder Handels-Halt beim Underlying.
+                Mon–Fri around the clock <Code>open</Code>: regular hours (9:30–16:00 ET) with
+                the exchange price, overnight with real overnight prices from the same Pyth feed.
+                Sat/Sun (Fri 20:00 ET to Sun 20:00 ET) <Code>closed</Code>: reference frozen, no
+                trading — not even reduce-only, because closing against a frozen price would be a
+                free option against the vault. <Code>halted</Code>: source down, drift breaker
+                tripped, or a trading halt on the underlying.
               </>,
             ],
             [
-              'Hebel-Stufen',
+              'Leverage tiers',
               <>
-                Handelszeit 5x (<Code>leverageMaxX10 = 50</Code>), Overnight 2x (<Code>20</Code>),
-                geschlossen —. Der Hebel gilt für die Eröffnung; bestehende Positionen laufen über
-                Nacht und übers Wochenende unangetastet weiter.
+                Regular hours 5x (<Code>leverageMaxX10 = 50</Code>), overnight 2x (<Code>20</Code>),
+                closed —. The cap applies to opening; existing positions run through the night
+                and the weekend untouched.
               </>,
             ],
             [
-              'Härtung',
+              'Hardening',
               <>
-                Kein Einzel-Print wird Index: Sprung-Quarantäne — ein Sprung über der Schwelle
-                braucht drei konsistente Quellen-Updates. Band-Clamp 7,5 % je Update (Flag{' '}
-                <Code>clamped</Code>, Folge-Update frühestens nach 30 s). Overnight zusätzlich
-                Band ±20 % um den letzten Schlusskurs der Handelszeit (= 1/Hebel<sub>max</sub>).{' '}
-                <Code>conf/Kurs</Code> über 50 bp ⇒ wie stale (Flag <Code>wide_conf</Code>). Kein
-                Open ab 60 s Alter, Freeze ab 5 min.
+                No single print becomes the index: jump quarantine — a jump above the threshold
+                needs three consistent source updates. Band clamp 7.5% per update (flag{' '}
+                <Code>clamped</Code>, next update no earlier than 30 s later). Overnight an
+                additional band of ±20% around the last regular-hours close (= 1/leverage
+                <sub>max</sub>). <Code>conf/price</Code> above 50 bp ⇒ treated as stale (flag{' '}
+                <Code>wide_conf</Code>). No opens from 60 s of age, freeze from 5 min.
               </>,
             ],
           ]}
         />
-      </Abschnitt>
+      </Section>
 
-      <Abschnitt id="m2" title="3 · M2 — Konvergenz-Index (Abweichung Wrapper ↔ fair)">
-        <Formel>{`execMid10k = (execBuy10k + execSell10k) / 2       Jupiter-Ultra-Quotes über je 10 000 USD, beide Seiten
+      <Section id="m2" title="3 · M2 — convergence index (deviation wrapper ↔ fair)">
+        <Formula>{`execMid10k = (execBuy10k + execSell10k) / 2       Jupiter Ultra quotes of $10,000 each, both sides
 spread_bp  = (execMid10k / fair − 1) × 10 000
-index_M2   = 10 000 + spread_bp                    Offset-Index: konstruktiv > 0, alle Perp-Formeln unverändert`}</Formel>
+index_M2   = 10 000 + spread_bp                    offset index: positive by construction, all perp formulas unchanged`}</Formula>
         <Def
           rows={[
             [
               'Pipeline',
               <>
-                Median über 3 Quote-Runden → EWMA τ = 10 min → Clamp 250 bp je Update (Flag{' '}
-                <Code>clamped</Code>) → Hard-Band ±2 500 bp, darüber Settlement-Review.
+                Median over 3 quote rounds → EWMA τ = 10 min → clamp 250 bp per update (flag{' '}
+                <Code>clamped</Code>) → hard band ±2,500 bp, beyond that settlement review.
               </>,
             ],
             [
-              'Zulassung',
+              'Eligibility',
               <>
-                Nur Ampel-liquide Wrapper: Liquidität ≥ 25 000 USD, ≥ 10 Trader/24 h, 10k-Impact
-                ≤ 150 bp, Hysterese 3 Läufe rauf / 8 runter. Fällt die Ampel ⇒ Flag{' '}
-                <Code>ampel_degraded</Code>, Markt angehalten, Wind-down.
+                Only wrappers in the “liquid” tradability tier: liquidity ≥ $25,000, ≥ 10 traders
+                per 24 h, $10k impact ≤ 150 bp, hysteresis 3 runs up / 8 down. If the tier drops ⇒
+                flag <Code>ampel_degraded</Code>, market halted, wind-down.
               </>,
             ],
             [
-              'Warum nie Mid',
-              'Ein Pool-Mid lässt sich mit einer Dust-Order verschieben — JELLY (~12 M USD Vault-Schaden) und POPCAT (4,9 M USD Bad Debt) sind genau so entstanden; ein Exec-Preis auf 10 000 USD Tiefe in beide Richtungen kostet echtes Inventar.',
+              'Why never mid',
+              'A pool mid can be moved with a dust order — JELLY (~$12M vault damage) and POPCAT ($4.9M bad debt) happened exactly that way; an execution price at $10,000 of depth in both directions costs real inventory.',
             ],
-            ['conf', 'max(halber Exec-Spread, Dispersion im Median-Fenster, Alterskomponente).'],
+            ['conf', 'max(half the execution spread, dispersion within the median window, age component).'],
             [
-              'Quote-Ausfall',
+              'Quote outage',
               <>
-                Letzten Median halten, conf linear mit dem Alter aufweiten, nach 300 s{' '}
-                <Code>halted</Code>. Kein Fallback auf Mid, kein erfundener Wert.
+                Hold the last median, widen conf linearly with age, after 300 s{' '}
+                <Code>halted</Code>. No fallback to mid, no invented value.
               </>,
             ],
             [
-              'Wochenende',
+              'Weekend',
               <>
-                24/7 offen, 2x. <Code>fair</Code> friert am Freitag-Schluss ein (Flag{' '}
-                <Code>fair_stale</Code>), die Wrapper handeln weiter — der Index zeigt dann die
-                Wochenend-Basis.
+                Open 24/7, 2x. <Code>fair</Code> freezes at Friday’s close (flag{' '}
+                <Code>fair_stale</Code>); the wrappers keep trading — the index then shows the
+                weekend basis.
               </>,
             ],
           ]}
         />
-      </Abschnitt>
+      </Section>
 
-      <Abschnitt id="m3" title="4 · M3 — Pre-IPO-Composite">
-        <Formel>{`index_M3 = liquiditätsgewichteter Median der Wrapper-Preise     exec-10k wo vorhanden, sonst Jupiter /price/v3 mit conf-Aufschlag
-conf_M3  = Dispersion der Wrapper-Preise um den Index`}</Formel>
+      <Section id="m3" title="4 · M3 — pre-IPO composite">
+        <Formula>{`index_M3 = liquidity-weighted median of wrapper prices     exec-10k where available, otherwise Jupiter /price/v3 with a conf surcharge
+conf_M3  = dispersion of the wrapper prices around the index`}</Formula>
         <Def
           rows={[
-            ['Gewichte', 'Liquidität je Wrapper, Cap 60 % je Wrapper; Ausreißer werden gewichtsgedeckelt.'],
-            ['Glättung', 'EWMA τ = 30 min — Pre-IPO-Composites bewegen sich in Stunden, nicht Sekunden.'],
-            ['Phasen', '24/7 offen, 2x. Kein Open ab 5 min Alter, Freeze ab 30 min.'],
+            ['Weights', 'Liquidity per wrapper, cap 60% per wrapper; outliers are weight-capped.'],
+            ['Smoothing', 'EWMA τ = 30 min — pre-IPO composites move in hours, not seconds.'],
+            ['Phases', 'Open 24/7, 2x. No opens from 5 min of age, freeze from 30 min.'],
             [
-              'Was der Index ist',
-              'Es gibt keinen Börsenkurs — der Composite ist der Index. conf macht sichtbar, wie uneins die Wrapper (und ihre Rechtskonstrukte) sind.',
+              'What the index is',
+              'There is no exchange price — the composite is the index. conf makes visible how far apart the wrappers (and their legal structures) are.',
             ],
           ]}
         />
-      </Abschnitt>
+      </Section>
 
-      <Abschnitt id="flags" title="5 · Quality-Flags">
+      <Section id="flags" title="5 · Quality flags">
         <p className="muted" style={{ margin: '6px 0 12px' }}>
-          Bitflags im Feld <Code>quality</Code> jedes Ticks; die API liefert zusätzlich die Namen.
+          Bit flags in the <Code>quality</Code> field of every tick; the API also returns the
+          names.
         </p>
         <table className="data">
           <thead>
             <tr>
               <th className="num">Bit</th>
               <th>Flag</th>
-              <th>Bedeutung</th>
-              <th>Wirkung</th>
+              <th>Meaning</th>
+              <th>Effect</th>
             </tr>
           </thead>
           <tbody>
@@ -300,32 +301,32 @@ conf_M3  = Dispersion der Wrapper-Preise um den Index`}</Formel>
             ))}
           </tbody>
         </table>
-      </Abschnitt>
+      </Section>
 
-      <Abschnitt id="maerkte" title="6 · Live — alle Perp-Märkte">
+      <Section id="markets" title="6 · Live — all perp markets">
         <p className="muted" style={{ margin: '6px 0 12px' }}>
-          Aktueller Index je Markt; „Herleitung“ öffnet die Rohticks der letzten Stunde samt
-          Eingangsdaten. Liste als JSON:{' '}
+          Current index per market; “derivation” opens the raw ticks of the last hour together
+          with their inputs. List as JSON:{' '}
           <a href="/api/perp/markets" className="mono" style={{ color: 'var(--violet)', fontSize: 12 }}>
             /api/perp/markets
           </a>
         </p>
         {markets.length === 0 ? (
-          <p className="muted">Noch keine Perp-Märkte angelegt.</p>
+          <p className="muted">No perp markets configured yet.</p>
         ) : (
           <table className="data">
             <thead>
               <tr>
-                <th>Markt</th>
-                <th>Typ</th>
+                <th>Market</th>
+                <th>Type</th>
                 <th>Underlying</th>
                 <th className="num">Index</th>
                 <th className="num">conf</th>
                 <th>Phase</th>
-                <th className="num">Hebel max</th>
+                <th className="num">Max leverage</th>
                 <th>Flags</th>
-                <th>Alter</th>
-                <th>Herleitung</th>
+                <th>Age</th>
+                <th>Derivation</th>
               </tr>
             </thead>
             <tbody>
@@ -369,7 +370,7 @@ conf_M3  = Dispersion der Wrapper-Preise um den Index`}</Formel>
                   </td>
                   <td className="faint" style={{ fontSize: 12 }}>
                     {fmtAge(m.ts, now)}
-                    {m.indexSource === 'db' && ' · letzter DB-Tick'}
+                    {m.indexSource === 'db' && ' · last DB tick'}
                   </td>
                   <td>
                     <a href={historyHref(m.symbol)} className="mono" style={{ color: 'var(--violet)', fontSize: 12 }}>
@@ -381,41 +382,41 @@ conf_M3  = Dispersion der Wrapper-Preise um den Index`}</Formel>
             </tbody>
           </table>
         )}
-      </Abschnitt>
+      </Section>
 
-      <Abschnitt id="budget" title="7 · Jupiter-Budget — gemessen, nicht geschätzt">
+      <Section id="budget" title="7 · Jupiter budget — measured, not estimated">
         <p className="muted" style={{ margin: '6px 0 12px' }}>
-          Zwei Profile, zwei getrennte Limits (je 1 Call/s): Key A trägt Preise und Registry,
-          Key B die Ultra-Quotes. Gezählt wird jeder Call aus Worker und Web, hier die letzte
-          abgeschlossene Minute.
+          Two profiles, two separate limits (1 call/s each): key A carries prices and the registry,
+          key B the Ultra quotes. Every call from worker and web is counted; shown here is the last
+          completed minute.
         </p>
         {budget == null ? (
-          <p className="faint">Zähler nicht erreichbar (Redis).</p>
+          <p className="faint">Counters unreachable (Redis).</p>
         ) : (
           <div className="statstrip">
             <div>
-              <div className="label">Key A · Preise</div>
+              <div className="label">Key A · prices</div>
               <div className="value">{fmtNum(budget.A.calls)}/min</div>
               <div className="faint" style={small}>
-                429: {fmtNum(budget.A.rateLimited)} · Limit 60/min
+                429: {fmtNum(budget.A.rateLimited)} · limit 60/min
               </div>
             </div>
             <div>
               <div className="label">Key B · Ultra</div>
               <div className="value">{fmtNum(budget.B.calls)}/min</div>
               <div className="faint" style={small}>
-                429: {fmtNum(budget.B.rateLimited)} · Limit 60/min
+                429: {fmtNum(budget.B.rateLimited)} · limit 60/min
               </div>
             </div>
             <div>
               <div className="label">Minute (UTC)</div>
               <div className="value mono" style={{ fontSize: 14 }}>
-                {budget.bucket.replace(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})$/, '$3.$2.$1 $4:$5')}
+                {budget.bucket.replace(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})$/, '$1-$2-$3 $4:$5')}
               </div>
             </div>
           </div>
         )}
-      </Abschnitt>
+      </Section>
     </main>
   );
 }

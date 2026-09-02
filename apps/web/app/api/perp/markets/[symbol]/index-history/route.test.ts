@@ -68,7 +68,7 @@ describe('GET /api/perp/markets/[symbol]/index-history', () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.market).toEqual(MARKET);
-    expect(body.indexUnit).toBe('USD je Einheit');
+    expect(body.indexUnit).toBe('USD per unit');
     expect(body.range).toBe('1h');
     expect(body.truncated).toBe(false);
     expect(body.qualityLegend).toEqual({ 1: 'fair_stale', 2: 'ampel_degraded', 4: 'wide_conf', 8: 'clamped' });

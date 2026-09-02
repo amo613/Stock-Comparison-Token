@@ -16,10 +16,10 @@ export interface Candidate {
   raw: unknown;
 }
 
-/** Konkrete deutsche Fehlermeldung je Status der Admin-API. */
+/** Konkrete Fehlermeldung je Status der Admin-API. */
 export const adminErrorMessage = (status: number, bodyError?: string): string => {
-  if (status === 503) return 'ADMIN_TOKEN ist auf dem Server nicht gesetzt — Admin-API aus.';
-  if (status === 401 || status === 403) return 'Token falsch.';
+  if (status === 503) return 'ADMIN_TOKEN is not set on the server — admin API disabled.';
+  if (status === 401 || status === 403) return 'Wrong token.';
   return bodyError ?? `HTTP ${status}`;
 };
 
@@ -49,18 +49,19 @@ const toId = (s: string): number | null => {
 export const buildMapBody = (f: MapFormInput): MapBodyResult => {
   const underlyingId = toId(f.underlyingId);
   if (underlyingId == null)
-    return { ok: false, error: 'underlyingId muss eine positive Ganzzahl sein.' };
+    return { ok: false, error: 'underlyingId must be a positive integer.' };
   const issuerId = toId(f.issuerId);
-  if (issuerId == null) return { ok: false, error: 'issuerId muss eine positive Ganzzahl sein.' };
+  if (issuerId == null) return { ok: false, error: 'issuerId must be a positive integer.' };
+  if (f.category.trim() === '') return { ok: false, error: 'Category missing.' };
   if (!['spot', 'leveraged', 'pre_ipo'].includes(f.category))
-    return { ok: false, error: 'Kategorie fehlt.' };
+    return { ok: false, error: 'Category must be spot, leveraged or pre_ipo.' };
   const body: Record<string, unknown> = { underlyingId, issuerId, category: f.category };
   if (f.symbol.trim() !== '') body.symbol = f.symbol.trim();
   if (f.name.trim() !== '') body.name = f.name.trim();
   if (f.decimals.trim() !== '') {
     const d = Number(f.decimals.trim());
     if (!Number.isInteger(d) || d < 0 || d > 18)
-      return { ok: false, error: 'decimals: Ganzzahl 0–18.' };
+      return { ok: false, error: 'decimals: integer 0–18.' };
     body.decimals = d;
   }
   return { ok: true, body };

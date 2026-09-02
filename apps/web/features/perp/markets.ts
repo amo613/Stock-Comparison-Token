@@ -1,6 +1,6 @@
 // Perp-Märkte + letzter Index je Markt: zuerst Redis (perpIndexKey, schreibt
 // der Index-Publisher), sonst letzte perp_index_point-Zeile, sonst ehrlich
-// null — nie 0 erfinden. Genutzt von /api/perp/markets und /methodik.
+// null — nie 0 erfinden. Genutzt von /api/perp/markets und /methodology.
 import { asc, desc, eq, inArray } from 'drizzle-orm';
 import type { Db } from '@ssc/shared/db/client';
 import { perpIndexPoint, perpMarket, token, underlying } from '@ssc/shared/db/schema';

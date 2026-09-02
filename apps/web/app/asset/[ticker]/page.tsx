@@ -19,7 +19,7 @@ import { PreIpoCompare } from '../../../features/asset/pre-ipo-compare.tsx';
 import { fmtMultiplier, type RouteDto, type WrapperDto } from '../../../features/asset/types.ts';
 import { UnifiedChart } from '../../../features/asset/unified-chart.tsx';
 import { WrapperTable } from '../../../features/asset/wrapper-table.tsx';
-import { CATEGORY_LABEL } from '../../../lib/fmt.ts';
+import { CATEGORY_LABEL, fmtDate } from '../../../lib/fmt.ts';
 import { getDb } from '../../../lib/db.ts';
 
 export const dynamic = 'force-dynamic';
@@ -28,7 +28,7 @@ type Props = { params: Promise<{ ticker: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { ticker } = await params;
-  return { title: `${ticker.toUpperCase()} — Wrapper im Vergleich` };
+  return { title: `${ticker.toUpperCase()} — wrappers compared` };
 }
 
 const iso = (d: Date | null | undefined): string | null => d?.toISOString() ?? null;
@@ -141,7 +141,7 @@ export default async function AssetPage({ params }: Props) {
         <h2>
           {label}{' '}
           <span className="faint" style={{ fontWeight: 400 }}>
-            · {tokens.length} Wrapper
+            · {tokens.length} {tokens.length === 1 ? 'wrapper' : 'wrappers'}
           </span>
         </h2>
         {intro}
@@ -169,7 +169,7 @@ export default async function AssetPage({ params }: Props) {
             </div>
             <div className="faint" style={{ fontSize: 12, marginTop: 2 }}>
               {[underlying.isin, underlying.exchange].filter(Boolean).join(' · ') ||
-                'ISIN/Börse nicht erfasst'}
+                'ISIN/exchange not recorded'}
             </div>
           </div>
           <LiveHeader tokens={legendTokens} initialStale={initialStale} />
@@ -196,12 +196,10 @@ export default async function AssetPage({ params }: Props) {
           <section className="panel" style={{ padding: '12px 16px', marginTop: 16 }}>
             {multNotes.map((w) => (
               <p key={w.tokenId} className="muted" style={{ margin: '4px 0', fontSize: 13 }}>
-                1 <span className="mono">{w.symbol}</span> verbrieft{' '}
-                <span className="mono">{fmtMultiplier(w.sharesMultiplier)}</span> Aktien
-                {w.sharesMultiplierAt
-                  ? ` (Stand ${new Date(w.sharesMultiplierAt).toLocaleDateString('de-DE')})`
-                  : ''}{' '}
-                — deshalb notiert der Token nicht exakt zum Aktienkurs.
+                1 <span className="mono">{w.symbol}</span> represents{' '}
+                <span className="mono">{fmtMultiplier(w.sharesMultiplier)}</span> shares
+                {w.sharesMultiplierAt ? ` (as of ${fmtDate(w.sharesMultiplierAt)})` : ''} — which is
+                why the token does not trade exactly at the share price.
               </p>
             ))}
           </section>
@@ -209,7 +207,7 @@ export default async function AssetPage({ params }: Props) {
 
         {section(CATEGORY_LABEL.spot ?? 'Spot', spot)}
         {section(
-          CATEGORY_LABEL.leveraged ?? 'Gehebelt',
+          CATEGORY_LABEL.leveraged ?? 'Leveraged',
           leveraged,
           <div
             className="panel"
@@ -220,8 +218,8 @@ export default async function AssetPage({ params }: Props) {
               fontSize: 13,
             }}
           >
-            2x/3x-Produkte laufen konstruktionsbedingt vom Spot weg — kein Vergleich mit dem
-            Spot-Chart.
+            2x/3x products drift away from spot by construction — do not compare them with the spot
+            chart.
           </div>,
         )}
         {section(
@@ -231,9 +229,7 @@ export default async function AssetPage({ params }: Props) {
         )}
 
         {wrappers.length === 0 && (
-          <p className="muted">
-            Für {underlying.ticker} ist noch kein bestätigter Token erfasst.
-          </p>
+          <p className="muted">No confirmed token recorded for {underlying.ticker} yet.</p>
         )}
       </LivePricesProvider>
     </main>

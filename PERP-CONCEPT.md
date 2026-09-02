@@ -32,12 +32,13 @@ hoch (Account-Bytes, Formeln, Edge-Case-Matrix) — das ist der A-Z-Plan.
 | K6 | **M2-Index-Pipeline kombiniert**: exec-Mid aus Buy+Sell-10k-Quotes (nie Mid) → Median über 3 Quote-Runden → EWMA 10 min → Clamp 250 bp/Update → Hard-Band ±2.500 bp; Quote-Ausfall: halten → conf aufweiten → Auto-Halt nach 300 s | Manipulationskosten ∝ echter Tiefe beider Seiten; JELLY/POPCAT-Vektor unwirtschaftlich |
 | K7 | **M1-Index ist Total-Return-bereinigt**: `adjustment_factor_e6` je Markt deckt Splits UND ordentliche Dividenden (Pyth ist nachweislich NICHT splitbereinigt); `PAUSED_CA`-Fenster um Ex-Tage | Sonst planbare Ex-Tag-Arbitrage gegen den Vault; CF-Benchmarks-TR + unser Multiplikator sind die Blaupausen |
 
-## Entscheidungspunkte (E) — ENTSCHIEDEN am 01.09.2026 mit Armin
+## Entscheidungspunkte (E) — ENTSCHIEDEN am 01./02.09.2026 mit Armin
 
 | # | Frage | Entscheidung |
 |---|---|---|
 | E1 | **M1 am Wochenende?** | **M1 = 24/5**: Mo–Fr rund um die Uhr offen (nachts echte Pyth-Overnight-Preise — gemessen), **Sa/So hart zu** (kein Trade, auch kein Reduce-only: Schließen gegen den eingefrorenen Freitagskurs wäre eine Gratis-Option gegen den LP-Vault — z. B. Wochenend-News ⇒ alle shorten zum alten Preis ⇒ Vault zahlt am Montag jeden). **M2/M3 sind echt 24/7**, weil die Wrapper auf Solana durchgehend handeln und ihr Index sich damit bewegt. Kein Trade je ohne frischen Preis (Stale-Gate); M2 nur Ampel-liquide Wrapper. |
 | E2 | **Bestehende 5x-Positionen vor Börsenschluss?** | **Positionen laufen über Nacht UND übers Wochenende unangetastet weiter** (nur Eröffnungs-Cap 5x/2x, kein Zwangs-Deleverage). Schließen ist jederzeit möglich, solange ein frischer Preis existiert (also 24/5); am Wochenende nicht (kein Preis). Schutz: Maintenance-Puffer + Earnings-Override 3x + Insurance-Fund + UI-Warnung „Position läuft ins Wochenende bei 5x — Gap-Risiko". **Stop-Loss/Take-Profit-Orders (Keeper-ausgeführt, 24/5) = v1.1 direkt nach dem Hackathon** — Armins „Auto-Verkaufen"-Wunsch, sauber als Order statt als Zwangs-Crank. |
+| E3 | **Login & Wallet-Anbindung?** (02.09.2026) | **Privy ersetzt Clerk komplett.** Login per E-Mail-OTP, Google oder externem Solana-Wallet über das (gebrandete) Privy-Modal; wer kein Wallet hat, bekommt automatisch ein **embedded Solana-Wallet**. Der Private Key ist für den Nutzer einsehbar, aber NUR im Privy-Export-Fenster auf fremder Origin — die App sieht ihn nie (kein DOM, kein Netz). Traden = angemeldet sein. Reihenfolge: **Wallet-Anbindung zuerst bauen und testen, danach der restliche Fahrplan.** Details Kapitel 4 B.1/B.3. |
 
 Alles Weitere: vier Kapitel unten, je mit „Entscheidungen"-Protokoll und
 „Offene Fragen" am Kapitelende.
@@ -1294,7 +1295,7 @@ Platzierung: Die Asset-Seite bekommt auf Desktop (≥1100 px) ein Zwei-Spalten-L
 └─────────────────────────────────────────┘     Funding läuft weiter."
 ```
 
-- Ohne Wallet: CTA = „Wallet verbinden" (violett, öffnet Wallet-Auswahl, danach kehrt der Fokus ins Panel zurück).
+- Ohne Login: CTA = „Anmelden" (violett, öffnet das Privy-Modal — E-Mail/Google/externes Wallet; danach ist das Wallet da und der Fokus kehrt ins Panel zurück).
 - Nach dem Öffnen: Inline-Bestätigung im Panel („Position offen · Signatur 5Kd…3f ↗ Solscan-Devnet") + Link „→ Positionen". Kein Modal, kein Konfetti.
 - Alle Zeilen rechnen live aus dem `perp:`-WS-Kanal (A.4/C.5); Index stale ⇒ Zahlen bleiben stehen, Zustandszeile erklärt warum, CTA bleibt aktiv aber mit 2×-Cap (Öffnen bei Stale > Schwelle blockt das Programm; die UI sagt das VOR dem Klick).
 
@@ -1389,7 +1390,7 @@ Liquidations-Fees je Markt, 7d) — woher die APR kommt, offen aufgeschlüsselt.
 ### A.6 Devnet-Banner + Faucet
 
 - Globales, dünnes Banner über dem Header (eine Zeile, `--bg2`, kein Gelb-Alarm): „**Devnet** — alle Beträge sind Spielgeld. [Test-USDC holen]". Gesteuert über `NEXT_PUBLIC_CLUSTER=devnet`; auf Mainnet (nicht in diesem Scope) verschwindet es.
-- Faucet-Knopf: `POST /api/faucet` (Devnet-only, Rate-Limit je Wallet+IP, Server hält die Mint-Authority des Test-USDC-Mints) → 1.000 Test-USDC. Zweitplatzierung im Trade-Panel, wenn USDC-Saldo = 0 („Kein Test-USDC — Faucet"). Für Judges ist der Weg „Wallet verbinden → Faucet → Trade" in unter einer Minute machbar — das ist Demo-kritisch.
+- Faucet-Knopf: `POST /api/faucet` (Devnet-only, Rate-Limit je Wallet+IP, Server hält die Mint-Authority des Test-USDC-Mints) → 1.000 Test-USDC. Zweitplatzierung im Trade-Panel, wenn USDC-Saldo = 0 („Kein Test-USDC — Faucet"). Für Judges ist der Weg „Anmelden (Google oder Phantom) → Faucet → Trade" in unter einer Minute machbar — das ist Demo-kritisch.
 
 ### A.7 Navigation & Übersicht
 
@@ -1401,13 +1402,13 @@ Liquidations-Fees je Markt, 7d) — woher die APR kommt, offen aufgeschlüsselt.
 
 ## B. Wallet-Anbindung (erste im Projekt)
 
-### B.1 Empfehlung: `@solana/wallet-adapter-react` headless + web3.js v1 — nicht `@solana/kit`
+### B.1 Entscheidung (E3, 02.09.2026): Privy = Login + Wallet — kein wallet-adapter, kein Clerk
 
-**Entscheidung:** `@solana/wallet-adapter-react` mit `wallets={[]}` (Wallet-Standard-Auto-Discovery: Phantom, Solflare, Backpack werden ohne einen einzigen Adapter erkannt) + `@solana/web3.js` v1 + Anchor-v1-TS-Client. **Kein** `@solana/wallet-adapter-react-ui` (dessen Default-Modal verletzt den Design-Vertrag) — stattdessen eigener minimaler Connect-Button: `.btn-ghost` im Header, Dropdown der via `useWallet().wallets` erkannten Wallets, verbunden = gekürzte Pubkey in mono + USDC-Saldo.
+**Entscheidung:** `@privy-io/react-auth` v3 (Solana-Einstieg `@privy-io/react-auth/solana`) ersetzt Clerk UND den ursprünglich geplanten wallet-adapter. Ein Provider liefert beides: Login (E-Mail-OTP, Google, externes Solana-Wallet über Wallet-Standard-Connectors: Phantom, Backpack, Solflare) und für Nutzer ohne eigenes Wallet ein automatisch erzeugtes **embedded Solana-Wallet** (`embeddedWallets.solana.createOnLogin: 'users-without-wallets'`, Ethereum aus). Eine Signier-Schnittstelle für beide Wallet-Arten: `useWallets`/`useSignTransaction` aus `@privy-io/react-auth/solana` — v3 signiert **`Uint8Array`**, im Browser ist damit kein web3.js nötig. Header: `Anmelden` als `.btn-ghost` → `login()` (Privy-Modal); angemeldet = gekürzte Adresse in mono, Klick → `/account`.
 
-**Begründung (der entscheidende Fakt):** Der Anchor-1.0-TS-Client (`@anchor-lang/core`, umbenannt aus `@coral-xyz/anchor`) ist laut offiziellen Release Notes **nur mit web3.js v1 kompatibel, nicht mit Kit**. `@solana/kit` (+ `@solana/kit-plugin-wallet`) ist zwar 2026 die offizielle Empfehlung für *neue* Apps und ersetzt wallet-adapter über Wallet-Standard-Discovery — aber wir bauen gegen ein Anchor-Programm, mit 5 Wochen Fenster, und hätten mit Kit zwei parallele Stacks oder handgeschriebene Codecs. Zudem existiert das komplette Muster erprobt in `web3-equity-platform/frontend` (providers.tsx: `WalletProvider wallets={[]} autoConnect`; `lib/solana/buyPresale.ts`: AnchorProvider aus `WalletContextState`; `confirmTx.ts`: Blockhash-basierte Bestätigung) — Armin kennt jede Stolperfalle darin (Solflare-Doppel-connect, feePayer/recentBlockhash explizit setzen). Roadmap-Notiz fürs Deck: „Migration auf @solana/kit, sobald Anchor Kit unterstützt" — gleiche Rhetorik wie die Quasar-Notiz.
+**Warum das zum Server-Tx-Bau (B.2) passt:** Der Anchor-1.0-TS-Client (`@anchor-lang/core`) ist offiziell **nur mit web3.js v1 kompatibel, nicht mit Kit** — deshalb baut der Server die Transaktion (web3.js v1 + Anchor-Client) und liefert Bytes (base64); der Client dekodiert, lässt Privy signieren und schickt die signierten Bytes zurück. Client und Server teilen keinen Solana-Stack; der Kit/web3.js-Konflikt löst sich in der Trennung auf. `@solana/kit` + `@solana-program/{system,memo,token}` sind Privys Peer-Dependencies für den Solana-Einstieg und landen ausschließlich in `apps/web`. Das erprobte Signier-Muster aus `web3-equity-platform/frontend` (Privy + Solana) ist die Referenz für Stolperfallen.
 
-Nicht übernehmen aus web3-equity-platform: Privy (Social-Login) — für ein Trader-/Judge-Publikum reicht Extension-Wallet, und es spart einen kompletten Bridge-Layer.
+**Nicht-Ziele in v1:** Keine Privy-Whitelabel-Login-UI (automatische Wallet-Erstellung gilt laut Privy nur für das Modal; das Modal wird über `config.appearance` auf Dunkel/Violett gebrandet — eigenes UI nur für Header-Button und `/account`). Kein `@privy-io/node` (Peer-Konflikt kit ^5 gegen kit 8 für react-auth) — Token-Prüfung serverseitig mit `jose` gegen Privys JWKS-Endpoint. Kein Privy-Server-Wallet, kein Gas-Sponsoring, kein Privy Home.
 
 ### B.2 Signier-Flow: Tx-Bau **serverseitig**, Muster = Jupiter-Ultra order/execute (existiert schon im Haus)
 
@@ -1433,6 +1434,45 @@ Warum serverseitig statt Client-Bau (dem web3-equity-Muster):
 4. Nicht-verwahrend bleibt es trotzdem: Der Server hält keine Nutzer-Keys, er baut nur unsignierte Transaktionen; der Nutzer signiert in der Wallet (Anzeige der Programm-Interaktion inklusive).
 
 Client-seitiger Bau (Anchor im Browser) bleibt als dokumentierter Fallback, falls der Roundtrip in V2 Probleme macht — das Muster liegt kopierfertig in `web3-equity-platform/frontend/lib/solana/`.
+
+### B.3 Konto & Profil — Privy-Konfiguration, Env, Server-Auth, `/account`
+
+**Privy als Dienst in eigenem React-Root (umgesetzt 02.09.2026; Messung vorher: Privy = ~660 kB gzip auf jeder Seite):** Die Hauptseite importiert Privy nirgends. `lib/privy-service.ts` (leicht) lädt bei Bedarf `lib/privy-root.tsx` (schwer): ein zweiter React-Root mit `PrivyProviders` + Brücke; Privys Modal rendert per Portal, die Seite remountet nicht. Header-Zustand kommt vom Server: `lib/session.ts` verifiziert das `privy-id-token`-Cookie (jose + JWKS) ⇒ Konto-Link mit Adresse; sonst `SignInButton`, der den Root nachlädt, das Modal über der aktuellen Seite öffnet und nach Login hart neu lädt. Ist nur das 10-h-Identity-Token abgelaufen (Session-Cookie vorhanden), frischt `SessionRefresher` einmal still über den Root auf und rendert den Header neu. Nur `/account` mountet `PrivyProviders` im eigenen Baum (Panel braucht Hooks); Login dort mit `?login=1` + `?next=` (nur relative Pfade). Ergebnis: jede Seite ~107 kB gzip für alle, Privy nur bei Aktionen. Trade-Panel/Signieren später als weitere Methoden des Dienstes (`signTransaction(bytes)`), nie als Hooks in Seiten-Komponenten.
+
+**Dashboard (Privy-App „Stock-Comparison", Development-Modus):**
+- *Authentication → Login methods:* Email, Google, External wallets — alles andere aus (SMS aus: SIM-Swap, Privys eigene Empfehlung). „Automatically create embedded wallets on login": **Solana an, Ethereum aus**, „auch für Nutzer mit externem Wallet" aus.
+- *Authentication → Advanced:* „Return user data in an identity token" **an** (Server liest die Wallet-Adresse aus `privy-id-token`, ohne Privy-API-Call). Confirmation-Modals **an** lassen (Privys Signier-Fenster ist das Wallet-Popup-Äquivalent). Reihenfolge Web2 zuerst. Guest accounts aus, Login method transfer aus.
+- *App settings → Domains:* Allowed origins `http://localhost:3000` + Railway-Web-URL (später Produktions-Domain). *Clients → Default web app client:* Cookies **an**; in der Development-App setzt der Privy-Client `privy-token`/`privy-id-token` auf jeder Origin inkl. localhost.
+- *App settings → Advanced:* Account merging an (E-Mail = Google-Adresse ⇒ ein Konto, ein Wallet). CAPTCHA, OAuth-Redirect-Allowlist, IP-Allowlist erst für Produktion.
+- *UI components:* App-Name, Logo (PNG 180×90 unter öffentlicher URL), Brand-Farbe `#8b7bff`.
+- **Ehrliche Grenze:** Echte **HttpOnly**-Cookies gibt es nur mit Production-App + eigener Base-Domain + DNS-Record (Privys Server setzt dann First-Party-Cookies); Sandbox-Domains (`*.vercel.app`, Railway-Subdomain) akzeptiert Privy nicht, Development-Apps sind auf 150 Nutzer gedeckelt. ⇒ Devnet-Phase: Dev-App + Client-Cookies. **Vor Mainnet:** eigene Domain, Production-App (zweite App-ID), HttpOnly, OAuth-Redirect-Allowlist, Turnstile-CAPTCHA, MFA (TOTP/Passkey) für Wallet-Aktionen.
+
+**Env:** `NEXT_PUBLIC_PRIVY_APP_ID`, `NEXT_PUBLIC_PRIVY_CLIENT_ID` (beide für den Browser bestimmt — Schutz sind die Allowed Origins), `PRIVY_APP_SECRET` (nur Server, in v1 ungenutzt: Reserve für Privy-API-Calls). Clerk-Variablen entfallen überall (`.env.local`, `.env.example`, `Dockerfile.web`-ARGs, Railway-Service-Variablen).
+
+**Server-Auth:** `apps/web/lib/auth.ts` → `getViewer(request)`: `privy-id-token` (Cookie oder Header) mit `jose` gegen `https://auth.privy.io/api/v1/apps/<appId>/jwks.json` prüfen (iss `privy.io`, aud = App-ID), Claims per Zod ⇒ `{ userId, wallets[] }` oder `null`. **Kein Middleware-Layer** — alle Seiten bleiben öffentlich; nur Endpunkte, die einen Nutzer brauchen (Faucet, Positions-Historie), rufen `getViewer` selbst.
+
+**`/account` (Profil — minimal, ausschließlich DESIGN.md-Bausteine):**
+```
+Konto                                                        ● Devnet
+┌ .statstrip ──────────────────────────────────────────────────────┐
+│ USDC (Devnet) 0,00 │ SOL 0,000 │ Offene Positionen 0 │ Wallets 1 │
+└──────────────────────────────────────────────────────────────────┘
+┌ .panel ──────────────────────────────────────────────────────────┐
+│ ANGEMELDET ALS   armin@… · Google                                │
+│ WALLET           7xF3…9kQ  (embedded)   [kopieren] [Solscan ↗]   │
+│                  [Private Key anzeigen]                          │ ← Privy-Export-Modal
+│                  „Öffnet ein Privy-Fenster auf anderer Origin —  │    (fremde Origin)
+│                   fairwert sieht den Schlüssel nie."             │
+│ EXTERNE WALLETS  Phantom 4hG…2Lp  [trennen]  ·  [verknüpfen]     │
+├──────────────────────────────────────────────────────────────────┤
+│ Sitzung seit 2 h                                    [Abmelden]   │
+└──────────────────────────────────────────────────────────────────┘
+```
+- Public Key = Adresse, voll lesbar (öffentliche Information). Private Key **nie im DOM, nie in einer Response** — ausschließlich `exportWallet()` aus `@privy-io/react-auth/solana`; Privy: „assembled on a different origin than your app's origin … neither you nor Privy can ever access your user's private key". Solana-Export nur als Base58-Key, keine Seed-Phrase (Derivation-Path-Problem, Privy-Doku).
+- Salden aus dem Devnet-RPC über eine Server-Route (10 s Cache); der Faucet-Knopf aus A.6 bekommt hier seine Zweitplatzierung.
+- Kein Einstellungs-Wildwuchs: keine Theme-Wahl, keine Benachrichtigungen, keine Sprache. Settings wachsen nur mit echtem Bedarf (Watchlist/Alerts sind spätere Features).
+
+**Erfolgskriterium Wallet-Schritt (vor allem anderen):** Frisches Browser-Profil: Google-Login → embedded Wallet existiert (< 30 s) → Adresse auf `/account` → „Private Key anzeigen" öffnet das Privy-Modal, DevTools (Elements/Network/Storage) enthalten den Key nirgends → Phantom als externes Wallet verknüpft → Abmelden/Anmelden behält das Wallet → identisch auf Railway. Erst dann Faucet, Programm, Trade-Panel.
 
 ---
 
@@ -1491,7 +1531,7 @@ Kalender-Hinweis: 08.09.–27.09. sind **drei** volle Vorlauf-Wochen; die vierte
 |---|---|---|
 | **V0** 01.–07.09. | Konzeptdokument komplett (dieses Kapitel + Programm-/Risk-Kapitel), Entscheidungen protokolliert. | Armin hat reviewt; offene Fragen entschieden oder terminiert. |
 | **V1** 08.–14.09. | Oracle-Publisher off-chain: `perp_market`/`perp_index_point`, M1-Index (16 Pyth-live + Finnhub-delayed mit Stale-Flag), M2-Abweichungs-Index impact-gewichtet aus 10k-Quotes (3 Pilot-Wrapper), M3-Composite (SPCX); `perp:`-Kanal im ws-fanout; `/api/perp/markets` + `index-history`; Methodik-Seite v1. | Indizes für TSLA, 3 Konvergenz-Wrapper und SPCX ticken 24 h durch; Wochenend-/Stale-Verhalten korrekt (keine Phantom-Ticks, Stale-Flag sichtbar); jeder Tick samt Eingangsdaten öffentlich per API abrufbar. |
-| **V2** 15.–21.09. | Wallet-Anbindung im Terminal: wallet-adapter headless, Connect-Button, Devnet-Banner, Test-USDC-Mint + Faucet; order/execute-Roundtrip mit einer trivialen Devnet-Tx bewiesen. Parallel: Anchor-v1-Spike im Scratch-Repo (Vault + publish_index, LiteSVM) — Lernartefakt, wird weggeworfen. | Frisches Browser-Profil: Wallet verbinden → Faucet → signierte Devnet-Tx bestätigt, in < 2 min. Spike beantwortet: CU-Kosten publish_index, Account-Layout, LiteSVM-Testloop läuft. |
+| **V2** 15.–21.09. | Wallet-Anbindung im Terminal: Privy (Login + embedded Wallet + externe Wallets, E3), Header-Button, `/account` mit Key-Export, Devnet-Banner, Test-USDC-Mint + Faucet; order/execute-Roundtrip mit einer trivialen Devnet-Tx bewiesen. Parallel: Anchor-v1-Spike im Scratch-Repo (Vault + publish_index, LiteSVM) — Lernartefakt, wird weggeworfen. | Frisches Browser-Profil: Anmelden → Faucet → signierte Devnet-Tx bestätigt, in < 2 min. Spike beantwortet: CU-Kosten publish_index, Account-Layout, LiteSVM-Testloop läuft. |
 | **V3** 22.–27.09. | Risk-Spec als Papier + Property-Tests-Entwurf: Margin-/Liq-/Funding-Formeln mit durchgerechneten Beispielen (inkl. SK-Hynix-Szenario: anomaler Print bewegt den Index max Band/Update; Ostium-Szenario: kompromittierter Publisher ⇒ Clamp + Stale-Gate). Colosseum-Registrierung + offizielle Fall-Regeln lesen (sobald publiziert), Demo-Storyboard v1. | Jede Formel hat ein Zahlenbeispiel, das zwei Personen unabhängig nachgerechnet haben; Registrierung + Team-Profil auf arena.colosseum.org stehen. |
 | **H1** 28.09.–04.10. | Programm-Kern (frisches Repo): `init_vault`, `deposit`/`withdraw`, `init_market`, `publish_index` mit Bounding-Band + Stale-Gate; oracle-publisher schreibt on-chain (Devnet). | LiteSVM-Tests grün (inkl. Band-Clamp-Test); Devnet: Index on-chain ≤ 10 s alt über 24 h; NAV/LP-Kurs on-chain lesbar. |
 | **H2** 05.–11.10. | `open_position`/`close_position` M1 + Funding-Akkumulator + Fees→Vault; Trade-Panel auf der Asset-Seite (A.1) inkl. **Liq-Preis vor dem Öffnen**; Positionen-Seite v1 mit Live-PnL; settlement-Indexer v1. | End-to-end im Browser: TSLA-Perp öffnen → PnL tickt live → schließen → USDC zurück; Panel-Liq-Preis == Programm-Liq-Preis (Test); `perp_fill` vollständig. |
@@ -1557,9 +1597,9 @@ Produktion: vorbefülltes Devnet-Wallet, Priority Fees, zweiter vorbereiteter Ta
 13. **Kein Geyser/Streaming-Umbau, keine neue DB/Infra** — Railway/Neon/Redis/BullMQ bleiben exakt wie sie sind; der Perp-Teil ist ein weiterer Feature-Ordner, kein Replatforming.
 ### Kapitel-4-Entscheidungen
 
-1. **Wallet-Stack:** `@solana/wallet-adapter-react` headless (`wallets={[]}`, Wallet-Standard-Auto-Discovery) + web3.js v1 — Anchor-1.0-TS-Client (`@anchor-lang/core`) ist offiziell NUR web3.js-v1-kompatibel, `@solana/kit` würde zwei Stacks erzwingen; Muster liegt erprobt in web3-equity-platform.
-2. **Kein `wallet-adapter-react-ui`:** Default-Modal verletzt den Design-Vertrag; eigener minimaler Connect-Button aus `.btn-ghost` + `useWallet().wallets`.
-3. **Kein Privy/Social-Login:** Extension-Wallets reichen für Trader/Judges; spart den kompletten Bridge-Layer aus web3-equity-platform.
+1. **Wallet-Stack (E3, 02.09.2026): Privy.** `@privy-io/react-auth` v3 = Login + embedded Solana-Wallet + externe Wallets (Wallet-Standard-Connectors) in einem Provider; signiert `Uint8Array` ⇒ Browser ohne web3.js. Server baut Tx mit web3.js v1 + Anchor-v1-Client (offiziell NUR web3.js-v1-kompatibel). Ersetzt wallet-adapter UND Clerk.
+2. **Gebrandetes Privy-Modal statt Whitelabel-Login:** automatische Wallet-Erstellung gilt nur fürs Modal; eigenes UI nur für Header-Button und `/account` (DESIGN.md-Bausteine).
+3. **Private Key nur über Privys Export-Modal (fremde Origin)** — nie im DOM/Netz der App. Server prüft `privy-id-token` mit `jose` + JWKS, kein `@privy-io/node`, kein Middleware-Layer.
 4. **Tx-Bau serverseitig** im order/execute-Zwei-Schritt (Muster = vorhandener Jupiter-Ultra-Flow) — ein Muster für Swap, Perp, Vault, Faucet; IDL + Risk-Preview server-side; Re-Quote-Guard möglich; nicht-verwahrend bleibt es.
 5. **Chain = Source of Truth, DB = Indexer-Cache** (`perp_position`, `perp_fill`, `vault_snapshot`, `perp_index_point`) — on-chain-only kann keine Historie/APR/NAV-Charts, DB-only wäre unehrlich.
 6. **Live-PnL clientseitig** aus Markt-Kanal + Positionsdaten (geteilte, getestete Formel) — kein Auth-WS, kein User-Kanal, Fan-out-Ökonomie bleibt erhalten.
@@ -1576,7 +1616,7 @@ Produktion: vorbefülltes Devnet-Wallet, Priority Fees, zweiter vorbereiteter Ta
 ### Kapitel-4-Offene-Fragen
 
 1. **Offizielle Fall-2026-Regeln:** Das Rules-PDF für den 28.09.-Hackathon ist noch nicht publiziert. Verifizieren (V3-Aufgabe): exakte „Pre-existing code"-Klausel (Guides sagen ~2-Monate-Regel, nur Hackathon-Arbeit wird gewertet — passt das bestehende Terminal als „Infrastruktur" darunter oder muss die Abgrenzung im Video explizit erklärt werden?), Deadline-Uhrzeit am 02.11., Track-Auswahl, Länderausschlüsse.
-2. **UI-Sprache für Judges (Armin entscheiden):** DESIGN.md verlangt deutsche Microcopy, Colosseum-Judges lesen Englisch und haben 3–5 Minuten. Empfehlung: Videos + README + Methodik-Seite englisch, UI deutsch belassen ODER billiger EN-Pass nur auf den Perp-Screens im H5-Puffer — Entscheidung bis V3.
+2. **UI-Sprache — ENTSCHIEDEN 02.09.2026 (Armin): komplette Oberfläche englisch.** Alle Routen (`/account`, `/issuers`, `/methodology`), alle Microcopy, Zahlen/Daten en-US über `lib/fmt.ts`; DESIGN.md-Regel angepasst. Code-Kommentare und Planungsdokumente bleiben deutsch. Die deutschen UI-Mockups in diesem Kapitel sind damit als Wortlaut überholt, ihre Struktur gilt weiter.
 3. **Devnet-USDC:** eigener Test-Mint mit Faucet-Authority (empfohlen, volle Kontrolle) vs. Circle-Devnet-USDC (realistischer, aber kein Mint-Recht → Faucet müsste aus einem vorbefüllten Pool zahlen). Bestätigen bis V2.
 4. **Jupiter-RPS-Budget für M2:** Konvergenz-Indizes brauchen dauerhaft frische 10k-Quotes für bis zu 43 Wrapper; heute laufen Quotes nur für Viewer + Top-25 alle 15 s. Reicht das Free-Tier (1 RPS org-weit) für Pilot-3-Märkte, und ab wie vielen M2-Märkten ist der Developer-Plan (25 $/Monat, 10 RPS) Pflicht? In V1 messen.
 5. **Funding-Formel je Markttyp** (v. a. M2: Premium wogegen? OI-Imbalance allein?) und Maintenance-Margin-Sätze — wird im V3-Risk-Spec final; dieses Kapitel nimmt nur „kumulativer Funding-Index" als Mechanik an.

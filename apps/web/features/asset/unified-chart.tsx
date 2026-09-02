@@ -1,6 +1,6 @@
 'use client';
 // Unified Chart (plan.md §11): eine liveline-Serie je Wrapper (skaliert) +
-// Referenzlinie „Fairer Wert"; darunter der Spread-Unterchart als zweite
+// Referenzlinie „Fair value"; darunter der Spread-Unterchart als zweite
 // Instanz. Selbst gebaut laut plan.md §7: Stale-Overlay + Spread-Chart.
 import dynamic from 'next/dynamic';
 import { useRef, useState } from 'react';
@@ -68,8 +68,8 @@ export function UnifiedChart({
   const fmtTime = (t: number): string => {
     const d = new Date(t * 1000);
     return windowSecs > 86_400
-      ? d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })
-      : d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+      ? d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+      : d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   };
 
   const colorFor = (slug: string) => ISSUER_COLOR[slug] ?? REFERENCE_COLOR;
@@ -95,7 +95,7 @@ export function UnifiedChart({
         data: flat,
         value: lastValue,
         color: `${colorFor(t.issuerSlug)}4d`, // gedimmt: kein Handel im Fenster
-        label: `${t.symbol ?? `#${t.tokenId}`} · letzter Stand`,
+        label: `${t.symbol ?? `#${t.tokenId}`} · last known`,
       };
     }
     return {
@@ -113,7 +113,7 @@ export function UnifiedChart({
       data: chart.reference.map((r) => ({ time: r.time, value: r.value })),
       value: lastRef.value, // Referenz kommt aus dem Fetch, nicht live (Pyth-Push)
       color: REFERENCE_COLOR,
-      label: 'Fairer Wert',
+      label: 'Fair value',
     });
   }
 
@@ -149,7 +149,7 @@ export function UnifiedChart({
           formatValue={(v) => fmtUsd(v)}
           formatTime={fmtTime}
           lineWidth={1.5}
-          emptyText="keine Preisdaten im Zeitfenster"
+          emptyText="no price data in this window"
         />
         {stale && (
           // Graue Stale-Hinterlegung (plan.md §7) — Hinweis steht zusätzlich im Header.
@@ -167,7 +167,7 @@ export function UnifiedChart({
             }}
           >
             <span className="badge" style={{ marginTop: 10, background: 'var(--bg1)' }}>
-              Referenz eingefroren (Börse geschlossen)
+              Reference frozen (market closed)
             </span>
           </div>
         )}
@@ -182,7 +182,7 @@ export function UnifiedChart({
               style={{ margin: '2px 0', fontSize: 12 }}
               suppressHydrationWarning
             >
-              {h.symbol}: keine Trades im Zeitfenster — letzter Stand {fmtUsd(h.value)}
+              {h.symbol}: no trades in this window — last known {fmtUsd(h.value)}
               {h.at ? ` (${fmtAge(h.at)})` : ''}
             </p>
           ))}
@@ -194,10 +194,10 @@ export function UnifiedChart({
           className="label"
           style={{ marginBottom: 8, display: 'flex', gap: 12, flexWrap: 'wrap' }}
         >
-          <span>Spread vs. fairer Wert (bp)</span>
+          <span>Spread vs. fair value (bp)</span>
           {refSource != null && (
             <span style={{ textTransform: 'none', letterSpacing: 0 }}>
-              Referenz: {REF_SOURCE_LABEL[refSource] ?? refSource}
+              Reference: {REF_SOURCE_LABEL[refSource] ?? refSource}
             </span>
           )}
         </div>
@@ -213,12 +213,12 @@ export function UnifiedChart({
               formatTime={fmtTime}
               lineWidth={1}
               seriesToggleCompact
-              emptyText="kein Spread im Zeitfenster"
+              emptyText="no spread in this window"
             />
           </div>
         ) : (
           <p className="faint" style={{ margin: 0, fontSize: 12 }}>
-            kein Referenzkurs für {ticker}
+            no reference price for {ticker}
           </p>
         )}
       </div>

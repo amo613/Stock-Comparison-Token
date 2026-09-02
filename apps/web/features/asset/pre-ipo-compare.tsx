@@ -10,10 +10,10 @@ const CUT = 140;
 export function PreIpoCompare({ tokens }: { tokens: WrapperDto[] }) {
   return (
     <div className="panel" style={{ padding: 16, marginBottom: 16 }}>
-      <h2 style={{ marginBottom: 4 }}>Rechtsqualität im Vergleich</h2>
+      <h2 style={{ marginBottom: 4 }}>Legal structure, compared</h2>
       <p className="muted" style={{ margin: '0 0 14px', fontSize: 13 }}>
-        Gleicher Name, andere Ansprüche: Was der Token rechtlich verbrieft, unterscheidet sich je
-        Emittent erheblich — vor dem Vergleich der Preise lesen.
+        Same name, different claims: what a token legally represents differs substantially by
+        issuer — read this before comparing prices.
       </p>
       <div
         style={{
@@ -29,7 +29,7 @@ export function PreIpoCompare({ tokens }: { tokens: WrapperDto[] }) {
           >
             <div style={{ marginBottom: 8 }}>
               <Link
-                href={`/emittenten/${w.issuer.slug}`}
+                href={`/issuers/${w.issuer.slug}`}
                 style={{ color: 'var(--violet-bright)', fontWeight: 600 }}
               >
                 {w.issuer.name}
@@ -44,11 +44,11 @@ export function PreIpoCompare({ tokens }: { tokens: WrapperDto[] }) {
               <span className="label" style={{ marginRight: 6 }}>
                 Instrument
               </span>
-              {w.issuer.instrumentType ?? 'unbekannt'}
+              {w.issuer.instrumentType ?? 'unknown'}
             </p>
             <p style={{ margin: '0 0 6px', fontSize: 13 }}>
               <span className="label" style={{ marginRight: 6 }}>
-                Einlösung
+                Redemption
               </span>
               {redeemLabel(w.issuer)}
             </p>
@@ -56,7 +56,7 @@ export function PreIpoCompare({ tokens }: { tokens: WrapperDto[] }) {
               w.issuer.riskNotes.length > CUT ? (
                 <details style={{ fontSize: 13 }}>
                   <summary style={{ cursor: 'pointer' }} className="muted">
-                    {w.issuer.riskNotes.slice(0, CUT)}… <span className="faint">(Details)</span>
+                    {w.issuer.riskNotes.slice(0, CUT)}… <span className="faint">(details)</span>
                   </summary>
                   <p className="muted" style={{ margin: '6px 0 0' }}>
                     {w.issuer.riskNotes}
@@ -69,7 +69,7 @@ export function PreIpoCompare({ tokens }: { tokens: WrapperDto[] }) {
               )
             ) : (
               <p className="faint" style={{ margin: 0, fontSize: 12 }}>
-                keine Risikohinweise erfasst
+                no risk notes recorded
               </p>
             )}
           </div>

@@ -1,6 +1,7 @@
-// Zahlen-/Zeit-Formatierung — deutsche Locale, ehrlich (null => '—', nie 0).
+// Zahlen-/Datums-Formatierung — en-US (UI-Sprache Englisch, Entscheidung
+// 02.09.2026), ehrlich (null => '—', nie 0).
 
-const nf = (opts: Intl.NumberFormatOptions) => new Intl.NumberFormat('de-DE', opts);
+const nf = (opts: Intl.NumberFormatOptions) => new Intl.NumberFormat('en-US', opts);
 
 const usd2 = nf({ style: 'currency', currency: 'USD', maximumFractionDigits: 2 });
 const usdCompact = nf({
@@ -11,6 +12,8 @@ const usdCompact = nf({
 });
 const plain = nf({ maximumFractionDigits: 2 });
 const compact = nf({ notation: 'compact', maximumFractionDigits: 1 });
+const sol4 = nf({ maximumFractionDigits: 4 });
+const dateShort = new Intl.DateTimeFormat('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
 
 const toNum = (v: number | string | null | undefined): number | null => {
   if (v == null) return null;
@@ -38,6 +41,12 @@ export const fmtCompact = (v: number | string | null | undefined): string => {
   return n == null ? '—' : compact.format(n);
 };
 
+/** SOL-Saldo bis 4 Nachkommastellen (Fee-Beträge sichtbar), null bleibt '—'. */
+export const fmtSol = (v: number | string | null | undefined): string => {
+  const n = toNum(v);
+  return n == null ? '—' : `${sol4.format(n)} SOL`;
+};
+
 /** Spread in Basispunkten, mit Vorzeichen. null bleibt '—' (nie 0 erfinden). */
 export const fmtBps = (v: number | null | undefined): string => {
   if (v == null) return '—';
@@ -52,30 +61,37 @@ export const fmtPctSigned = (v: number | string | null | undefined): string => {
   const n = toNum(v);
   if (n == null) return '—';
   const sign = n > 0 ? '+' : '';
-  return `${sign}${plain.format(n)} %`;
+  return `${sign}${plain.format(n)}%`;
 };
 
-/** Relatives Alter für den Alters-Badge: "vor 3 s" / "vor 2 min" / "vor 5 h". */
+/** Relatives Alter für den Alters-Badge: "3 s ago" / "2 min ago" / "5 h ago". */
 export const fmtAge = (ts: Date | string | null | undefined, now = new Date()): string => {
   if (ts == null) return '—';
   const t = typeof ts === 'string' ? new Date(ts) : ts;
   const s = Math.max(0, Math.round((now.getTime() - t.getTime()) / 1000));
-  if (s < 60) return `vor ${s} s`;
-  if (s < 3600) return `vor ${Math.round(s / 60)} min`;
-  if (s < 86400) return `vor ${Math.round(s / 3600)} h`;
-  return `vor ${Math.round(s / 86400)} d`;
+  if (s < 60) return `${s} s ago`;
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+  return `${Math.round(s / 86400)} d ago`;
+};
+
+/** Datum kurz: "Sep 2, 2026" — eine Stelle für alle Datumsanzeigen. */
+export const fmtDate = (d: Date | string | null | undefined): string => {
+  if (d == null) return '—';
+  const t = typeof d === 'string' ? new Date(d) : d;
+  return Number.isNaN(t.getTime()) ? '—' : dateShort.format(t);
 };
 
 export const AMPEL_LABEL: Record<string, string> = {
-  liquid: 'Liquide',
-  illiquid: 'Illiquide',
-  issuer_only: 'Nur Emittent',
-  dead: 'Tot',
+  liquid: 'Liquid',
+  illiquid: 'Illiquid',
+  issuer_only: 'Issuer only',
+  dead: 'Dead',
 };
 
 export const CATEGORY_LABEL: Record<string, string> = {
   spot: 'Spot',
-  leveraged: 'Gehebelt',
+  leveraged: 'Leveraged',
   pre_ipo: 'Pre-IPO',
 };
 
@@ -94,5 +110,5 @@ export const REFERENCE_COLOR = '#8a86a8'; // fairer Wert: neutral, nie Richtungs
 /** Ehrliches Quellen-Label für den Referenzkurs (DESIGN.md: Ehrlichkeit = Feature Nr. 1). */
 export const REF_SOURCE_LABEL: Record<string, string> = {
   pyth: 'Pyth · on-chain, live',
-  finnhub: 'Finnhub · verzögert (bis ~15 min)',
+  finnhub: 'Finnhub · delayed (up to ~15 min)',
 };

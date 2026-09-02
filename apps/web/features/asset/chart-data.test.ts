@@ -61,7 +61,7 @@ describe('rangeForWindow', () => {
     const byLabel = Object.fromEntries(
       CHART_WINDOWS.map((w) => [w.label, rangeForWindow(w.secs)]),
     );
-    expect(byLabel).toEqual({ '1h': '1h', '1T': '1d', '1W': '1w', '1M': '1mo', Alle: 'all' });
+    expect(byLabel).toEqual({ '1h': '1h', '1D': '1d', '1W': '1w', '1M': '1mo', All: 'all' });
   });
 });
 

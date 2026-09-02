@@ -88,10 +88,10 @@ export const ALL_SECS = 10 * 365 * DAY_S;
 
 export const CHART_WINDOWS: WindowOption[] = [
   { label: '1h', secs: 3_600 },
-  { label: '1T', secs: DAY_S },
+  { label: '1D', secs: DAY_S },
   { label: '1W', secs: 7 * DAY_S },
   { label: '1M', secs: 30 * DAY_S },
-  { label: 'Alle', secs: ALL_SECS },
+  { label: 'All', secs: ALL_SECS },
 ];
 
 export const rangeForWindow = (secs: number): ChartRange => {

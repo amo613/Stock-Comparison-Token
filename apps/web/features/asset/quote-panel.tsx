@@ -7,7 +7,7 @@ import { fmtPctSigned, fmtUsd } from '../../lib/fmt.ts';
 
 const SIZES = ['1000', '10000', '100000'] as const;
 type Size = (typeof SIZES)[number];
-const SIZE_LABEL: Record<Size, string> = { '1000': '1k $', '10000': '10k $', '100000': '100k $' };
+const SIZE_LABEL: Record<Size, string> = { '1000': '$1k', '10000': '$10k', '100000': '$100k' };
 
 interface QuoteResult {
   execPrice: number | null; // roh
@@ -34,13 +34,13 @@ export function QuotePanel({ mint, multiplier }: { mint: string; multiplier: num
           setQuote(json);
         } else {
           setQuote(null);
-          setError(json.error ?? `Quote fehlgeschlagen (${res.status})`);
+          setError(json.error ?? `Quote failed (${res.status})`);
         }
       })
       .catch(() => {
         if (!ignore) {
           setQuote(null);
-          setError('Quote nicht erreichbar');
+          setError('Quote unreachable');
         }
       })
       .finally(() => {
@@ -79,7 +79,7 @@ export function QuotePanel({ mint, multiplier }: { mint: string; multiplier: num
           data-active={String(side === 'buy')}
           onClick={() => setSide('buy')}
         >
-          Kaufen
+          Buy
         </button>
         <button
           type="button"
@@ -87,20 +87,20 @@ export function QuotePanel({ mint, multiplier }: { mint: string; multiplier: num
           data-active={String(side === 'sell')}
           onClick={() => setSide('sell')}
         >
-          Verkaufen
+          Sell
         </button>
       </div>
       <div style={{ fontSize: 13, minHeight: 20 }}>
         {size == null ? (
-          <span className="faint">Größe wählen — Quote wird live von Jupiter geholt.</span>
+          <span className="faint">Pick a size — the quote is fetched live from Jupiter.</span>
         ) : loading ? (
-          <span className="faint">Quote wird geholt …</span>
+          <span className="faint">Fetching quote …</span>
         ) : error != null ? (
           <span className="neg">{error}</span>
         ) : quote != null ? (
           <span>
             exec. <span className="mono">{fmtUsd(execScaled)}</span>
-            <span className="faint"> · Impact </span>
+            <span className="faint"> · impact </span>
             <span className="mono">{fmtPctSigned(impact)}</span>
           </span>
         ) : null}
@@ -109,10 +109,10 @@ export function QuotePanel({ mint, multiplier }: { mint: string; multiplier: num
         type="button"
         className="btn"
         disabled
-        title="Handel folgt — Woche 6 (Wallet-Anbindung)"
+        title="Trading follows with the perp launch"
         style={{ marginTop: 10 }}
       >
-        In Wallet signieren
+        Sign with wallet
       </button>
     </div>
   );

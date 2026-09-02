@@ -12,7 +12,7 @@ export const GET = withErrors(async (_request, { params }: { params: Promise<{ s
   const { slug } = await params;
   const rows = await getDb().select().from(issuer).where(eq(issuer.slug, slug)).limit(1);
   const row = rows[0];
-  if (!row) return jsonError(404, `Emittent ${slug} nicht gefunden`);
+  if (!row) return jsonError(404, `Issuer ${slug} not found`);
 
   // Nie reviewed zählt ebenfalls als überfällig — fail-honest.
   const needsReview =

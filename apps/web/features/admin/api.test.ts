@@ -7,14 +7,12 @@ describe('adminErrorMessage', () => {
   });
 
   it('401/403 → Token falsch', () => {
-    expect(adminErrorMessage(401)).toBe('Token falsch.');
-    expect(adminErrorMessage(403)).toBe('Token falsch.');
+    expect(adminErrorMessage(401)).toBe('Wrong token.');
+    expect(adminErrorMessage(403)).toBe('Wrong token.');
   });
 
   it('sonst Body-Fehler, Fallback HTTP-Status', () => {
-    expect(adminErrorMessage(400, 'Body ist kein gültiges JSON')).toBe(
-      'Body ist kein gültiges JSON',
-    );
+    expect(adminErrorMessage(400, 'Body is not valid JSON')).toBe('Body is not valid JSON');
     expect(adminErrorMessage(500)).toBe('HTTP 500');
   });
 });
@@ -52,7 +50,11 @@ describe('buildMapBody', () => {
   });
 
   it('lehnt unbekannte Kategorie und decimals außerhalb 0–18 ab', () => {
-    expect(buildMapBody({ ...base, category: 'wild' }).ok).toBe(false);
+    expect(buildMapBody({ ...base, category: 'wild' })).toEqual({
+      ok: false,
+      error: 'Category must be spot, leveraged or pre_ipo.',
+    });
+    expect(buildMapBody({ ...base, category: '' })).toEqual({ ok: false, error: 'Category missing.' });
     expect(buildMapBody({ ...base, decimals: '19' }).ok).toBe(false);
     expect(buildMapBody({ ...base, decimals: '-1' }).ok).toBe(false);
     expect(buildMapBody({ ...base, decimals: '0' })).toMatchObject({

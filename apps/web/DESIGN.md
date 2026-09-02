@@ -18,9 +18,12 @@ Liquidität). Der Wortmarken-Platzhalter „fairwert_" lebt in `app/layout.tsx`
 - ❌ Scroll-Fade-Ins / Bewegung ohne Zweck. Animation NUR bei
   Zustandsänderung: Preis-Flash (`.flash-pos/.flash-neg`), Live-Puls,
   Aufklapp-Übergänge ≤150 ms.
-- ❌ Buzzword-Copy („nahtlos", „revolutionär", Superlative). Microcopy ist
-  deutsch, konkret, ehrlich: „Referenz eingefroren (Börse geschlossen)",
-  „Preis vor 3 s", „kein Referenzkurs".
+- ❌ Buzzword-Copy („seamless", „revolutionary", Superlative). Microcopy ist
+  **englisch** (Entscheidung 02.09.2026 — Colosseum-Judges, internationales
+  Publikum), konkret, ehrlich: „Reference frozen (market closed)", „3 s ago",
+  „no reference price". Zahlen/Daten en-US über `lib/fmt.ts` ($312.44,
+  Sep 2, 2026). Routen englisch (`/account`, `/issuers`, `/methodology`).
+  Code-Kommentare bleiben deutsch.
 - ❌ Inter als einzige Schrift / Font-Defaults. Wir fahren Instrument Sans
   (UI) + JetBrains Mono (JEDE Zahl, tabular-nums — keine Ausnahme).
 - ❌ Schatten-Stapel. Tiefe entsteht über Hairlines (`--line`) und
@@ -49,9 +52,15 @@ Liquidität). Der Wortmarken-Platzhalter „fairwert_" lebt in `app/layout.tsx`
    Message-`ts`). Ehrlichkeit ist Feature Nr. 1.
 3. Spread NIE ohne Ampel-/Liquiditätskontext daneben (Messung 3: −38 % auf
    einem 2-$-Pool ist kein Signal, sondern ein toter Preis).
-4. Kategorien nie mischen: Spot / Gehebelt / Pre-IPO sind getrennte
-   Abschnitte; Gehebelt immer mit Warnhinweis, Pre-IPO immer mit
+4. Kategorien nie mischen: Spot / Leveraged / Pre-IPO sind getrennte
+   Abschnitte; Leveraged immer mit Warnhinweis, Pre-IPO immer mit
    Rechtsstruktur-Gegenüberstellung.
+8. Privy ist ein Dienst in einem eigenen React-Root (`lib/privy-service.ts`,
+   `lib/privy-root.tsx`): Die Hauptseite importiert Privy NIE. Header-Zustand
+   kommt vom Server (Identity-Token-Cookie); „Sign in" lädt den Root nach und
+   öffnet das Modal über der aktuellen Seite (kein Remount). Nur `/account`
+   mountet `PrivyProviders` im eigenen Baum. Neue Privy-Aktionen (Signieren)
+   kommen als Methoden auf den Dienst, nie als Hooks in Seiten-Komponenten.
 5. Dichte vor Weißraum: Das Vorbild ist ein Trading-Terminal (Hyperliquid,
    Linear-Präzision), kein SaaS-Landing. Asymmetrie ist erwünscht.
 6. Server Components per Default; `'use client'` nur für Chart, Live-Ticker,

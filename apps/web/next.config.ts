@@ -8,6 +8,13 @@ const nextConfig: NextConfig = {
   // Monorepo-Root explizit (in ~ liegt eine fremde package-lock.json,
   // die Nexts Workspace-Erkennung sonst verwirrt).
   outputFileTracingRoot: join(__dirname, '../..'),
+  // Privy importiert seinen Farcaster-Mini-App-Connector optional; ohne das
+  // Peer-Paket warnt webpack bei jedem Build. Wir nutzen Farcaster nicht —
+  // Modul bewusst leer auflösen statt ein ungenutztes Paket zu installieren.
+  webpack: (config) => {
+    config.resolve.alias = { ...config.resolve.alias, '@farcaster/mini-app-solana': false };
+    return config;
+  },
 };
 
 export default nextConfig;

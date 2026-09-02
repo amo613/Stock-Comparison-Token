@@ -54,7 +54,7 @@ function FilterBar({ p }: { p: OverviewParams }) {
       </div>
       <Divider />
       <Chip href={overviewHref(p, { category: undefined })} active={!p.category}>
-        Alle
+        All
       </Chip>
       {CATEGORIES.map((c) => (
         <Chip key={c} href={overviewHref(p, { category: c })} active={p.category === c}>
@@ -76,7 +76,7 @@ function FilterBar({ p }: { p: OverviewParams }) {
         href={overviewHref(p, { comparable: p.comparable ? undefined : true })}
         active={p.comparable === true}
       >
-        nur vergleichbare (≥2)
+        comparable only (≥2)
       </Chip>
     </div>
   );
@@ -104,10 +104,10 @@ export default async function OverviewPage({
   return (
     <main>
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: 12 }}>
-        <h1>Tokenisierte Aktien im Vergleich</h1>
+        <h1>Tokenized stocks, compared</h1>
         <p className="muted" style={{ margin: 0, fontSize: 13 }}>
-          {fmtNum(stats.tokens)} Token · {fmtNum(stats.comparable)} Underlyings mit ≥2 Emittenten ·
-          Referenz on-chain
+          {fmtNum(stats.tokens)} tokens · {fmtNum(stats.comparable)} underlyings with ≥2 issuers ·
+          reference prices read on-chain
         </p>
       </div>
 
@@ -117,19 +117,19 @@ export default async function OverviewPage({
           <div className="value">{fmtNum(stats.underlyings)}</div>
         </div>
         <div>
-          <div className="label">Vergleichbar (≥2)</div>
+          <div className="label">Comparable (≥2)</div>
           <div className="value">{fmtNum(stats.comparable)}</div>
         </div>
         <div>
-          <div className="label">Liquide Token</div>
+          <div className="label">Liquid tokens</div>
           <div className="value">{fmtNum(stats.liquidTokens)}</div>
         </div>
         <div>
-          <div className="label">24h-Volumen</div>
+          <div className="label">24h volume</div>
           <div className="value">{fmtUsdCompact(stats.volume24hUsd)}</div>
         </div>
         <div>
-          <div className="label">Mit Live-Referenz</div>
+          <div className="label">With live reference</div>
           <div className="value">{fmtNum(stats.withReference)}</div>
         </div>
       </div>
@@ -140,12 +140,12 @@ export default async function OverviewPage({
         <thead>
           <tr>
             <th>Ticker</th>
-            <th>Emittenten</th>
-            <th className="num">Preis</th>
+            <th>Issuers</th>
+            <th className="num">Price</th>
             <th className="num">Spread</th>
-            <th className="num">Liquidität</th>
-            <th className="num">24h-Vol.</th>
-            <th>Ampel</th>
+            <th className="num">Liquidity</th>
+            <th className="num">24h vol.</th>
+            <th>Tradability</th>
           </tr>
         </thead>
         <tbody>
@@ -153,11 +153,11 @@ export default async function OverviewPage({
             <tr>
               <td colSpan={7} className="muted" style={{ padding: '28px 12px' }}>
                 {filter.q
-                  ? `Keine Treffer für „${filter.q}“.`
-                  : 'Keine Underlyings für die gewählten Filter.'}{' '}
+                  ? `No matches for “${filter.q}”.`
+                  : 'No underlyings for the selected filters.'}{' '}
                 {hasFilter && (
                   <Link href="/" style={{ color: 'var(--violet-bright)' }}>
-                    Filter zurücksetzen
+                    Reset filters
                   </Link>
                 )}
               </td>
@@ -237,7 +237,7 @@ export default async function OverviewPage({
       {rows.length === LIMIT && (
         <div style={{ display: 'flex', justifyContent: 'center', padding: '18px 0 0' }}>
           <Link className="btn btn-ghost" href={overviewHref(filter, { offset: filter.offset + LIMIT })}>
-            Weitere laden
+            Load more
           </Link>
         </div>
       )}

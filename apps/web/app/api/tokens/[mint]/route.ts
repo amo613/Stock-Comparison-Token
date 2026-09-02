@@ -8,7 +8,7 @@ export const GET = withErrors(async (_request, { params }: { params: Promise<{ m
   const { mint } = await params;
   const db = getDb();
   const row = await getTokenByMint(db, mint);
-  if (!row) return jsonError(404, `Token ${mint} nicht gefunden`);
+  if (!row) return jsonError(404, `Token ${mint} not found`);
 
   const history = await getMultiplierHistory(db, row.token.id);
   const lastChange = history.at(-1) ?? null;

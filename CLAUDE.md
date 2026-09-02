@@ -80,6 +80,9 @@ Alles nach **Karpathy-Prinzip** und **Ponytail-Prinzip** (Skills in
   `error.message` (Lehre aus dem Testing-Projekt).
 - Commits/Pushes nur nach expliziter Freigabe durch Armin. Conventional
   Commits mit Scope (`feat(worker): …`).
+- **UI-Sprache Englisch** (Entscheidung 02.09.2026): alle Routen, Microcopy
+  und API-Fehlertexte englisch, Zahlen/Daten en-US über `apps/web/lib/fmt.ts`.
+  Code-Kommentare, Logs und Planungsdokumente bleiben deutsch.
 
 ## Architektur (entschieden 31.08.2026)
 
@@ -114,7 +117,10 @@ packages/shared/src/
 **`PERP-CONCEPT.md` ist der verbindliche Bauplan für alles Perp-bezogene**
 (Entscheidungsprotokoll P/K/E vorneweg — nicht neu verhandeln; E1: M1 =
 24/5 mit Sa/So zu, M2/M3 = 24/7; E2: Positionen laufen unangetastet weiter,
-kein Zwangs-Deleverage). Marktlage/Begründungen: `PERPS-RESEARCH.md`.
+kein Zwangs-Deleverage; E3: **Privy ersetzt Clerk** — Login + embedded
+Solana-Wallet in einem Provider, Private Key nur im Privy-Export-Modal, Server
+prüft `privy-id-token` mit jose+JWKS, Wallet-Schritt wird ZUERST gebaut und
+getestet — Kapitel 4 B.1/B.3). Marktlage/Begründungen: `PERPS-RESEARCH.md`.
 Vorlauf (bis 27.09.) baut NUR Off-Chain (Index-Engine, Kanal, API,
 Methodik, Wallet-Anbindung, Wegwerf-Spikes); **das Anchor-Programm-Repo
 startet frisch am 28.09.** (Colosseum wertet Hackathon-Arbeit). Kontrakte:
@@ -124,7 +130,9 @@ startet frisch am 28.09.** (Colosseum wertet Hackathon-Arbeit). Kontrakte:
 ## Umgebung
 
 - `.env.local`: `JUPITER_API_KEY`, `NEON_DB_URL`, `JUPITER_REFERRAL_ACCOUNT`,
-  `HELIUS_RPC_URL`, `PYTH_API_KEY`, `FINNHUB_API_KEY`, Clerk-Keys,
+  `HELIUS_RPC_URL`, `PYTH_API_KEY`, `FINNHUB_API_KEY`, Privy
+  (`NEXT_PUBLIC_PRIVY_APP_ID`, `NEXT_PUBLIC_PRIVY_CLIENT_ID` — für den
+  Browser bestimmt, Schutz = Allowed Origins; `PRIVY_APP_SECRET` nur Server),
   `SOLANA_PAYER_SECRET_KEY`/`_PUBKEY` (Devnet-Hot-Key — vor Mainnet
   rotieren). Neon-MCP-Server ist mit dem Connection-String verbunden.
 - Produktion läuft auf Railway (worker, ws-fanout, web, Redis) aus

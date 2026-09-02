@@ -9,14 +9,14 @@ import { getDb } from '../../../../lib/db.ts';
 export const dynamic = 'force-dynamic';
 
 const LEVERAGED_WARNING =
-  'Gehebelte Produkte laufen konstruktionsbedingt vom Spot-Preis weg — kein Vergleich mit Spot (plan.md §2).';
+  'Leveraged products drift away from the spot price by construction — do not compare with spot (plan.md §2).';
 
 export const GET = withErrors(
   async (_request, { params }: { params: Promise<{ ticker: string }> }) => {
     const { ticker } = await params;
     const db = getDb();
     const underlying = await getUnderlyingByTicker(db, ticker);
-    if (!underlying) return jsonError(404, `Underlying ${ticker} nicht gefunden`);
+    if (!underlying) return jsonError(404, `Underlying ${ticker} not found`);
 
     const tokenRows = await tokensForUnderlyings(db, [underlying.id]);
     const routes = await accessRoutesForTokens(

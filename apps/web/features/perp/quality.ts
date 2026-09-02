@@ -19,22 +19,22 @@ export const QUALITY_LEGEND: Record<number, string> = Object.fromEntries(
 );
 
 export const QUALITY_LABEL: Record<string, string> = {
-  fair_stale: 'Referenz eingefroren',
-  ampel_degraded: 'Ampel degradiert',
-  wide_conf: 'Konfidenz breit',
-  clamped: 'Update geclampt',
-  unknown: 'Unbekanntes Flag',
+  fair_stale: 'Reference frozen',
+  ampel_degraded: 'Tradability degraded',
+  wide_conf: 'Wide confidence',
+  clamped: 'Update clamped',
+  unknown: 'Unknown flag',
 };
 
 // Record<string, string> wie AMPEL_LABEL: DB-Strings ohne Cast nachschlagen (?? Rohwert).
 export const PHASE_LABEL: Record<string, string> = {
-  open: 'offen',
-  closed: 'geschlossen',
-  halted: 'angehalten',
+  open: 'open',
+  closed: 'closed',
+  halted: 'halted',
 };
 
 export const MARKET_TYPE_LABEL: Record<string, string> = {
   index: 'M1 · Index',
-  convergence: 'M2 · Konvergenz',
+  convergence: 'M2 · Convergence',
   pre_ipo: 'M3 · Pre-IPO',
 };

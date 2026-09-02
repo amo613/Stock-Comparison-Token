@@ -54,7 +54,7 @@ export default function AdminPage() {
       saveToken(t);
       setCandidates(body.candidates);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Netzwerkfehler');
+      setError(e instanceof Error ? e.message : 'Network error');
     } finally {
       setLoading(false);
     }
@@ -70,15 +70,15 @@ export default function AdminPage() {
 
   const onMapped = (mint: string) => {
     setCandidates((cs) => (cs ? cs.filter((c) => c.mint !== mint) : cs));
-    setNotice(`${shortMint(mint)} zugeordnet.`);
+    setNotice(`${shortMint(mint)} mapped.`);
   };
 
   return (
     <main>
-      <h1>Admin-Sichtung</h1>
+      <h1>Admin review</h1>
       <p className="muted" style={{ margin: '4px 0 0' }}>
-        Nicht zugeordnete Mints aus der Discovery (Status pending_review) — nie wegwerfen, hier
-        manuell zuordnen.
+        Unmapped mints from discovery (status pending_review) — never discarded, mapped manually
+        here.
       </p>
 
       <form
@@ -92,12 +92,12 @@ export default function AdminPage() {
           className="input mono"
           type="password"
           placeholder="ADMIN_TOKEN"
-          aria-label="Admin-Token"
+          aria-label="Admin token"
           value={input}
           onChange={(e) => setInput(e.target.value)}
         />
         <button className="btn" disabled={loading || input.trim() === ''}>
-          {loading ? 'Lädt …' : 'Laden'}
+          {loading ? 'Loading …' : 'Load'}
         </button>
       </form>
 
@@ -116,17 +116,17 @@ export default function AdminPage() {
         <>
           <p className="faint" style={{ margin: '18px 0 8px', fontSize: 12 }}>
             {candidates.length === 0
-              ? 'Keine Kandidaten mit Status pending_review — nichts zu sichten.'
-              : `${candidates.length} Kandidat${candidates.length === 1 ? '' : 'en'} warten auf Sichtung.`}
+              ? 'No candidates with status pending_review — nothing to review.'
+              : `${candidates.length} candidate${candidates.length === 1 ? '' : 's'} waiting for review.`}
           </p>
           {candidates.length > 0 && (
             <table className="data">
               <thead>
                 <tr>
                   <th>Mint</th>
-                  <th>Ticker (geraten)</th>
-                  <th>Emittent (geraten)</th>
-                  <th>Zuerst gesehen</th>
+                  <th>Ticker (guessed)</th>
+                  <th>Issuer (guessed)</th>
+                  <th>First seen</th>
                   <th className="num">Checks</th>
                 </tr>
               </thead>
@@ -185,7 +185,7 @@ function CandidateRow({
       }
       onMapped(c.mint);
     } catch (e2) {
-      setErr(e2 instanceof Error ? e2.message : 'Netzwerkfehler');
+      setErr(e2 instanceof Error ? e2.message : 'Network error');
     } finally {
       setBusy(false);
     }
@@ -213,7 +213,7 @@ function CandidateRow({
           <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'flex-start' }}>
             <details>
               <summary className="faint" style={{ cursor: 'pointer', fontSize: 12 }}>
-                Raw-JSON
+                Raw JSON
               </summary>
               <pre
                 className="mono panel"
@@ -231,7 +231,7 @@ function CandidateRow({
             </details>
             <details>
               <summary className="faint" style={{ cursor: 'pointer', fontSize: 12 }}>
-                Zuordnen
+                Map
               </summary>
               {/* ponytail: Freitext-IDs statt Underlying-/Issuer-Select — es gibt
                   keine Listen-API dafür; Komfort (Autocomplete) nachrüsten, wenn
@@ -267,7 +267,7 @@ function CandidateRow({
                   />
                 </label>
                 <label style={{ display: 'grid', gap: 4 }}>
-                  <span className="label">Kategorie</span>
+                  <span className="label">Category</span>
                   <select
                     className="input"
                     style={{ width: 130 }}
@@ -308,11 +308,11 @@ function CandidateRow({
                   />
                 </label>
                 <button className="btn" disabled={busy}>
-                  {busy ? 'Sendet …' : 'Zuordnen'}
+                  {busy ? 'Sending …' : 'Map'}
                 </button>
               </form>
               <p className="faint" style={{ margin: '6px 0 0', fontSize: 11 }}>
-                IDs aus der DB (underlying.id / issuer.id).
+                IDs from the DB (underlying.id / issuer.id).
               </p>
               {err && (
                 <p className="neg mono" style={{ margin: '6px 0 0', fontSize: 12 }}>

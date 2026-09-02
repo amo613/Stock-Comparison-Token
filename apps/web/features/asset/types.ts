@@ -58,9 +58,9 @@ export interface WrapperDto {
   latest: LatestDto | null;
 }
 
-const nf6 = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 6 });
+const nf6 = new Intl.NumberFormat('en-US', { maximumFractionDigits: 6 });
 
-/** Multiplikator-Anzeige: bis 6 Nachkommastellen (1,00327), ohne Nachnullen. */
+/** Multiplikator-Anzeige: bis 6 Nachkommastellen (1.00327), ohne Nachnullen. */
 export const fmtMultiplier = (v: string | number | null | undefined): string => {
   if (v == null) return '—';
   const n = typeof v === 'string' ? Number(v) : v;
@@ -73,10 +73,10 @@ export const shortMint = (mint: string): string =>
 
 /** Einlösbarkeit als ehrlicher Satz — null heißt unbekannt, nie erfinden. */
 export const redeemLabel = (i: IssuerDto): string => {
-  if (i.redeemable == null) return 'Einlösbarkeit unbekannt';
-  if (!i.redeemable) return 'nicht einlösbar';
-  const parts = ['einlösbar'];
-  if (i.redeemRequiresKyc) parts.push('KYC nötig');
-  if (i.redeemMinSizeUsd != null) parts.push(`ab ${fmtUsd(i.redeemMinSizeUsd)}`);
+  if (i.redeemable == null) return 'redeemability unknown';
+  if (!i.redeemable) return 'not redeemable';
+  const parts = ['redeemable'];
+  if (i.redeemRequiresKyc) parts.push('KYC required');
+  if (i.redeemMinSizeUsd != null) parts.push(`from ${fmtUsd(i.redeemMinSizeUsd)}`);
   return parts.join(', ');
 };

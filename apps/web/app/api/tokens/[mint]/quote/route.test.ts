@@ -109,7 +109,7 @@ describe('GET /api/tokens/[mint]/quote', () => {
     });
     const res = await get('?size=1000&side=sell');
     expect(res.status).toBe(409);
-    expect((await res.json()).error).toContain('kein Markt');
+    expect((await res.json()).error).toContain('no market');
     expect(mocks.ultraOrder).not.toHaveBeenCalled();
   });
 });

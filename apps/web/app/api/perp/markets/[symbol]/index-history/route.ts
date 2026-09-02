@@ -16,9 +16,9 @@ const querySchema = z.object({
 });
 
 const INDEX_UNIT = {
-  index: 'USD je Einheit',
-  convergence: '10000 + spread_bp (Wrapper vs. fair)',
-  pre_ipo: 'USD je Einheit',
+  index: 'USD per unit',
+  convergence: '10000 + spread_bp (wrapper vs. fair)',
+  pre_ipo: 'USD per unit',
 } as const;
 
 /** Öffentliche Index-Herleitung je Markt: Rohticks (+ Eingangsdaten) über eine Range. */
@@ -34,7 +34,7 @@ export const GET = withErrors(
       .where(sql`upper(${perpMarket.symbol}) = upper(${symbol})`)
       .limit(1);
     const market = markets[0];
-    if (!market) return jsonError(404, `Perp-Markt ${symbol} nicht gefunden`);
+    if (!market) return jsonError(404, `Perp market ${symbol} not found`);
 
     const now = new Date();
     const from = rangeStart(q.data.range, now);

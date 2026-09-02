@@ -24,25 +24,25 @@ const NEEDS_REVIEW_AFTER_MS = 90 * 86_400_000;
 type Issuer = typeof issuer.$inferSelect;
 
 /** Einlösbarkeit aus den DB-Feldern — nichts erfinden, null bleibt '—'. */
-const einloesbarkeit = (i: Issuer): string => {
+const redeemability = (i: Issuer): string => {
   if (i.redeemable == null) return '—';
-  if (!i.redeemable) return 'Nein';
+  if (!i.redeemable) return 'No';
   const kyc =
-    i.redeemRequiresKyc == null ? '' : i.redeemRequiresKyc ? ' (KYC erforderlich)' : ' (ohne KYC)';
-  if (i.redeemMinSizeUsd == null) return `Ja${kyc}`;
+    i.redeemRequiresKyc == null ? '' : i.redeemRequiresKyc ? ' (KYC required)' : ' (no KYC)';
+  if (i.redeemMinSizeUsd == null) return `Yes${kyc}`;
   // Minimum gilt nur für den Weg über den Emittenten — der Sekundärmarkt hat keins.
-  return `Ja${kyc} — direkt beim Emittenten ab ${fmtUsd(i.redeemMinSizeUsd)}, Sekundärmarkt ohne Minimum`;
+  return `Yes${kyc} — directly with the issuer from ${fmtUsd(i.redeemMinSizeUsd)}, no minimum on the secondary market`;
 };
 
 const reviewInfo = (reviewedAt: Date | null): { overdue: boolean; text: string } => {
   if (reviewedAt == null)
-    return { overdue: true, text: 'Angaben zuletzt geprüft: nie — Prüfung überfällig.' };
+    return { overdue: true, text: 'Facts last reviewed: never — review overdue.' };
   const days = Math.floor((Date.now() - reviewedAt.getTime()) / 86_400_000);
-  const rel = days === 0 ? 'heute' : days === 1 ? 'vor 1 Tag' : `vor ${days} Tagen`;
+  const rel = days === 0 ? 'today' : days === 1 ? '1 day ago' : `${days} days ago`;
   const overdue = Date.now() - reviewedAt.getTime() > NEEDS_REVIEW_AFTER_MS;
   return {
     overdue,
-    text: `Angaben zuletzt geprüft: ${rel}${overdue ? ' — Prüfung überfällig.' : '.'}`,
+    text: `Facts last reviewed: ${rel}${overdue ? ' — review overdue.' : '.'}`,
   };
 };
 
@@ -79,7 +79,7 @@ const dlRow: React.CSSProperties = {
   padding: '10px 0',
 };
 
-export default async function EmittentPage({ params }: { params: Promise<{ slug: string }> }) {
+export default async function IssuerPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const db = getDb();
   const rows = await db.select().from(issuer).where(eq(issuer.slug, slug)).limit(1);
@@ -100,21 +100,21 @@ export default async function EmittentPage({ params }: { params: Promise<{ slug:
     .limit(50);
 
   const review = reviewInfo(em.reviewedAt);
-  const fakten: [string, ReactNode][] = [
-    ['Rechtsträger', em.legalEntity ?? '—'],
-    ['Instrumententyp', em.instrumentType ?? '—'],
-    ['Deckung', em.collateralType ?? '—'],
-    ['Verwahrer', em.custodian ?? '—'],
-    ['Einlösbarkeit', einloesbarkeit(em)],
+  const facts: [string, ReactNode][] = [
+    ['Legal entity', em.legalEntity ?? '—'],
+    ['Instrument type', em.instrumentType ?? '—'],
+    ['Backing', em.collateralType ?? '—'],
+    ['Custodian', em.custodian ?? '—'],
+    ['Redeemability', redeemability(em)],
     // Ehrlich statt Zahl: bei Ondo ist der Primärmarktpreis nicht abrufbar.
-    ['Primärmarktpreis öffentlich?', em.primaryPricePublic ? 'Ja' : 'Zugang nicht öffentlich'],
+    ['Primary market price public?', em.primaryPricePublic ? 'Yes' : 'Access not public'],
   ];
-  const linkQuellen: [string, string | null][] = [
-    ['Proof of Reserves', em.proofOfReservesUrl],
-    ['Attestierung', em.attestationUrl],
-    ['Rechtsdokumente', em.legalDocsUrl],
+  const linkSources: [string, string | null][] = [
+    ['Proof of reserves', em.proofOfReservesUrl],
+    ['Attestation', em.attestationUrl],
+    ['Legal documents', em.legalDocsUrl],
   ];
-  const links = linkQuellen.filter((l): l is [string, string] => l[1] != null);
+  const links = linkSources.filter((l): l is [string, string] => l[1] != null);
 
   return (
     <main>
@@ -142,7 +142,7 @@ export default async function EmittentPage({ params }: { params: Promise<{ slug:
           margin: '20px 0 0',
         }}
       >
-        {fakten.map(([k, v]) => (
+        {facts.map(([k, v]) => (
           <div key={k} className="hairline-b" style={dlRow}>
             <dt className="label" style={{ paddingTop: 3 }}>
               {k}
@@ -177,7 +177,7 @@ export default async function EmittentPage({ params }: { params: Promise<{ slug:
       {em.riskNotes && (
         <div className="panel" style={{ padding: '14px 18px', marginTop: 20 }}>
           <div className="label" style={{ marginBottom: 6 }}>
-            Risikonotizen
+            Risk notes
           </div>
           <p className="muted" style={{ margin: 0 }}>
             {em.riskNotes}
@@ -185,19 +185,19 @@ export default async function EmittentPage({ params }: { params: Promise<{ slug:
         </div>
       )}
 
-      <h2 style={{ marginTop: 36 }}>Token von {em.name} (Top 50 nach Liquidität)</h2>
+      <h2 style={{ marginTop: 36 }}>Tokens by {em.name} (top 50 by liquidity)</h2>
       {tokens.length === 0 ? (
-        <p className="muted">Keine aktiven Token mit bestätigtem Mapping.</p>
+        <p className="muted">No active tokens with a confirmed mapping.</p>
       ) : (
         <table className="data">
           <thead>
             <tr>
               <th>Symbol</th>
               <th>Underlying</th>
-              <th className="num">Preis (skaliert)</th>
+              <th className="num">Price (scaled)</th>
               <th className="num">Spread vs. fair</th>
-              <th>Handelbarkeit</th>
-              <th className="num">Liquidität</th>
+              <th>Tradability</th>
+              <th className="num">Liquidity</th>
             </tr>
           </thead>
           <tbody>

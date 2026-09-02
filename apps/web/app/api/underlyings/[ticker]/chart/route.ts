@@ -17,7 +17,7 @@ export const GET = withErrors(
     const { ticker } = await params;
     const db = getDb();
     const underlying = await getUnderlyingByTicker(db, ticker);
-    if (!underlying) return jsonError(404, `Underlying ${ticker} nicht gefunden`);
+    if (!underlying) return jsonError(404, `Underlying ${ticker} not found`);
 
     const now = new Date();
     const interval = intervalForRange(q.data.range);
@@ -34,7 +34,7 @@ export const GET = withErrors(
       interval,
       // Skalierung (plan.md §3.2): priceScaled = roher Preis / Multiplikator,
       // der zum jeweiligen Zeitpunkt galt (shares_multiplier_history).
-      scaling: 'priceScaled = roher Preis / Multiplikator zum Zeitpunkt ts',
+      scaling: 'priceScaled = raw price / multiplier in effect at ts',
       tokens: tokens.map((t) => ({
         tokenId: t.tokenId,
         symbol: t.symbol,

@@ -25,8 +25,8 @@ export function LiveHeader({
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 8 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
         <span className="live-dot" data-stale={String(stale || !connected)} />
-        <span className="muted">{connected ? 'live' : 'verbindet …'}</span>
-        {stale && <span className="faint">Referenz eingefroren (Börse geschlossen)</span>}
+        <span className="muted">{connected ? 'live' : 'connecting …'}</span>
+        {stale && <span className="faint">Reference frozen (market closed)</span>}
       </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'flex-end' }}>
         {tokens.map((t) => {

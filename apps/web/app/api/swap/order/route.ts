@@ -19,7 +19,7 @@ const bodySchema = z
     taker: z.string().min(32).max(44),
   })
   .refine((b) => b.amountUsd != null || b.amountRaw != null, {
-    message: 'amountUsd oder amountRaw erforderlich',
+    message: 'amountUsd or amountRaw required',
   });
 
 /** Ultra-Order bauen (plan.md §8) — Nutzer signiert, dann /api/swap/execute. */
@@ -30,18 +30,18 @@ export const POST = withErrors(async (request) => {
 
   const db = getDb();
   const row = await getTokenByMint(db, mint);
-  if (!row) return jsonError(404, `Token ${mint} nicht gefunden`);
+  if (!row) return jsonError(404, `Token ${mint} not found`);
 
   let amount = body.data.amountRaw ?? null;
   if (amount == null) {
     const usd = body.data.amountUsd;
-    if (usd == null) return jsonError(400, 'amountUsd oder amountRaw erforderlich');
+    if (usd == null) return jsonError(400, 'amountUsd or amountRaw required');
     if (side === 'buy') {
       amount = buyAmountRaw(usd);
     } else {
       const rawPrice = row.latest?.price != null ? Number(row.latest.price) : null;
       amount = rawPrice != null ? sellAmountRaw(usd, rawPrice, row.token.decimals) : null;
-      if (amount == null) return jsonError(409, 'kein Markt: kein roher Preis — amountRaw angeben');
+      if (amount == null) return jsonError(409, 'no market: no raw price — provide amountRaw');
     }
   }
 

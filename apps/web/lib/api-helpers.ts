@@ -11,10 +11,10 @@ export const jsonError = (status: number, message: string): Response =>
  * Gibt bei Ablehnung die fertige Response zurück, sonst null.
  */
 export const requireAdmin = (request: Request): Response | null => {
-  if (!env.ADMIN_TOKEN) return jsonError(503, 'Admin-API nicht konfiguriert (ADMIN_TOKEN fehlt)');
+  if (!env.ADMIN_TOKEN) return jsonError(503, 'Admin API not configured (ADMIN_TOKEN missing)');
   const token = request.headers.get('x-admin-token');
-  if (!token) return jsonError(401, 'x-admin-token-Header fehlt');
-  if (token !== env.ADMIN_TOKEN) return jsonError(403, 'Ungültiges Admin-Token');
+  if (!token) return jsonError(401, 'x-admin-token header missing');
+  if (token !== env.ADMIN_TOKEN) return jsonError(403, 'Invalid admin token');
   return null;
 };
 
@@ -37,7 +37,7 @@ export const parseBody = async <S extends z.ZodType>(
   try {
     raw = await request.json();
   } catch {
-    return { ok: false, response: jsonError(400, 'Body ist kein gültiges JSON') };
+    return { ok: false, response: jsonError(400, 'Body is not valid JSON') };
   }
   const parsed = schema.safeParse(raw);
   return parsed.success
@@ -53,6 +53,6 @@ export const withErrors =
       return await handler(request, ...args);
     } catch (err) {
       console.error('[api]', err);
-      return jsonError(500, err instanceof Error ? err.message : 'Interner Fehler');
+      return jsonError(500, err instanceof Error ? err.message : 'Internal error');
     }
   };

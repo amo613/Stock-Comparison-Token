@@ -9,6 +9,7 @@ import {
   bpsClass,
   fmtAge,
   fmtBps,
+  fmtDate,
   fmtNum,
   fmtUsd,
   fmtUsdCompact,
@@ -56,10 +57,10 @@ function FlashValue({
 }
 
 const routeText = (r: RouteDto): string => {
-  const parts = [r.kind === 'amm' ? 'AMM (DEX)' : 'Emittent (Mint/Redeem)'];
-  if (!r.isAvailable) parts.push('nicht verfügbar');
-  if (r.requiresKyc != null) parts.push(r.requiresKyc ? 'KYC nötig' : 'ohne KYC');
-  if (r.minSizeUsd != null) parts.push(`ab ${fmtUsd(r.minSizeUsd)}`);
+  const parts = [r.kind === 'amm' ? 'AMM (DEX)' : 'Issuer (mint/redeem)'];
+  if (!r.isAvailable) parts.push('not available');
+  if (r.requiresKyc != null) parts.push(r.requiresKyc ? 'KYC required' : 'no KYC');
+  if (r.minSizeUsd != null) parts.push(`from ${fmtUsd(r.minSizeUsd)}`);
   return parts.join(' · ');
 };
 
@@ -106,7 +107,7 @@ function Row({ w }: { w: WrapperDto }) {
               className="btn btn-ghost"
               style={{ padding: '2px 5px', border: 'none' }}
               aria-expanded={open}
-              aria-label={`Details zu ${label} ${open ? 'schließen' : 'anzeigen'}`}
+              aria-label={`${open ? 'Hide' : 'Show'} details for ${label}`}
               onClick={(e) => {
                 e.stopPropagation();
                 setOpen((o) => !o);
@@ -133,7 +134,7 @@ function Row({ w }: { w: WrapperDto }) {
               }}
             />
             <Link
-              href={`/emittenten/${w.issuer.slug}`}
+              href={`/issuers/${w.issuer.slug}`}
               onClick={(e) => e.stopPropagation()}
               style={{ color: 'var(--violet-bright)' }}
             >
@@ -170,7 +171,7 @@ function Row({ w }: { w: WrapperDto }) {
         <td className="num">{fmtUsd(execScaled(w.latest?.execPrice100k))}</td>
         <td className="num">{fmtUsdCompact(w.latest?.liquidityUsd)}</td>
         <td className="num">{fmtNum(w.latest?.traders24h)}</td>
-        <td className="num" title="Aktien je Token">
+        <td className="num" title="Shares per token">
           {fmtMultiplier(w.sharesMultiplier)}
         </td>
       </tr>
@@ -186,11 +187,11 @@ function Row({ w }: { w: WrapperDto }) {
             >
               <div>
                 <div className="label" style={{ marginBottom: 8 }}>
-                  Zugangswege
+                  Access routes
                 </div>
                 {w.routes.length === 0 ? (
                   <p className="faint" style={{ margin: 0, fontSize: 12 }}>
-                    keine Zugangswege erfasst
+                    no access routes recorded
                   </p>
                 ) : (
                   <ul style={{ margin: 0, paddingLeft: 16, fontSize: 13 }}>
@@ -208,7 +209,7 @@ function Row({ w }: { w: WrapperDto }) {
                 )}
                 <p style={{ margin: '10px 0 0', fontSize: 13 }}>
                   <span className="label" style={{ marginRight: 6 }}>
-                    Einlösung
+                    Redemption
                   </span>
                   {redeemLabel(w.issuer)}
                 </p>
@@ -216,19 +217,19 @@ function Row({ w }: { w: WrapperDto }) {
 
               <div>
                 <div className="label" style={{ marginBottom: 8 }}>
-                  Multiplikator
+                  Multiplier
                 </div>
                 <p className="mono" style={{ margin: '0 0 6px', fontSize: 13 }}>
-                  {fmtMultiplier(w.sharesMultiplier)} Aktien je Token
+                  {fmtMultiplier(w.sharesMultiplier)} shares per token
                   {w.sharesMultiplierAt && (
                     <span className="faint" style={{ marginLeft: 6, fontSize: 11 }}>
-                      (Stand {new Date(w.sharesMultiplierAt).toLocaleDateString('de-DE')})
+                      (as of {fmtDate(w.sharesMultiplierAt)})
                     </span>
                   )}
                 </p>
                 {w.history.length === 0 ? (
                   <p className="faint" style={{ margin: 0, fontSize: 12 }}>
-                    keine Änderungen erfasst
+                    no changes recorded
                   </p>
                 ) : (
                   <ul style={{ margin: 0, paddingLeft: 16, fontSize: 12 }} className="muted">
@@ -237,7 +238,7 @@ function Row({ w }: { w: WrapperDto }) {
                       .reverse()
                       .map((h) => (
                         <li key={h.changedAt}>
-                          {new Date(h.changedAt).toLocaleDateString('de-DE')}{' '}
+                          {fmtDate(h.changedAt)}{' '}
                           <span className="mono">{fmtMultiplier(h.multiplier)}</span>
                           {h.source && <span className="faint"> · {h.source}</span>}
                         </li>
@@ -253,10 +254,10 @@ function Row({ w }: { w: WrapperDto }) {
                     type="button"
                     className="btn btn-ghost"
                     style={{ marginLeft: 8, padding: '2px 8px', fontSize: 11 }}
-                    aria-label="Mint-Adresse kopieren"
+                    aria-label="Copy mint address"
                     onClick={copyMint}
                   >
-                    {copied ? 'kopiert' : 'kopieren'}
+                    {copied ? 'copied' : 'copy'}
                   </button>
                 </p>
               </div>
@@ -276,16 +277,16 @@ export function WrapperTable({ tokens }: { tokens: WrapperDto[] }) {
       <table className="data">
         <thead>
           <tr>
-            <th>Emittent</th>
+            <th>Issuer</th>
             <th>Symbol</th>
-            <th className="num">Preis (skaliert)</th>
-            <th className="num">Fairer Wert</th>
+            <th className="num">Price (scaled)</th>
+            <th className="num">Fair value</th>
             <th className="num">Spread</th>
-            <th className="num">exec. 1k</th>
-            <th className="num">exec. 10k</th>
-            <th className="num">exec. 100k</th>
-            <th className="num">Liquidität</th>
-            <th className="num">Trader 24h</th>
+            <th className="num">exec. $1k</th>
+            <th className="num">exec. $10k</th>
+            <th className="num">exec. $100k</th>
+            <th className="num">Liquidity</th>
+            <th className="num">Traders 24h</th>
             <th className="num">Mult.</th>
           </tr>
         </thead>

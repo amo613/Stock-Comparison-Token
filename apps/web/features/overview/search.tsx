@@ -16,8 +16,8 @@ export function SearchField({ params }: { params: OverviewParams }) {
     <input
       type="search"
       className="input"
-      placeholder="Ticker oder Name suchen"
-      aria-label="Underlyings durchsuchen"
+      placeholder="Search ticker or name"
+      aria-label="Search underlyings"
       defaultValue={params.q ?? ''}
       onChange={(e) => {
         const q = e.target.value.trim();

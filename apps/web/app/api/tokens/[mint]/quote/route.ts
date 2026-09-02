@@ -29,7 +29,7 @@ export const GET = withErrors(async (request, { params }: { params: Promise<{ mi
 
   const db = getDb();
   const row = await getTokenByMint(db, mint);
-  if (!row) return jsonError(404, `Token ${mint} nicht gefunden`);
+  if (!row) return jsonError(404, `Token ${mint} not found`);
 
   let amount: string;
   if (side === 'buy') {
@@ -38,7 +38,7 @@ export const GET = withErrors(async (request, { params }: { params: Promise<{ mi
     // Token-Menge = size / roher Preis (token_latest), in Basiseinheiten.
     const rawPrice = row.latest?.price != null ? Number(row.latest.price) : null;
     const sellAmount = rawPrice != null ? sellAmountRaw(size, rawPrice, row.token.decimals) : null;
-    if (sellAmount == null) return jsonError(409, 'kein Markt: kein roher Preis für Sell-Quote');
+    if (sellAmount == null) return jsonError(409, 'no market: no raw price for a sell quote');
     amount = sellAmount;
   }
 

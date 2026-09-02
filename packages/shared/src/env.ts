@@ -39,6 +39,8 @@ const envSchema = z.object({
   // Bewusst ungenutzt; liegt in .env.local für die v2-Messung bereit.
   HELIUS_WEBSOCKET_URL: z.string().optional(),
   SOLANA_RPC_URL: z.string().optional(),
+  // Devnet (Perp-Phase): Konto-Salden, später Faucet/Keeper. Leer = öffentlicher Devnet-RPC.
+  SOLANA_DEVNET_RPC_URL: z.string().optional(),
   WS_PORT: z.coerce.number().default(8081),
   // Schützt /api/admin/* (x-admin-token-Header). Unset => Admin-API fail-closed.
   ADMIN_TOKEN: z.string().optional(),
@@ -49,6 +51,9 @@ export const env = envSchema.parse(process.env);
 /** Effektiver RPC: Helius bevorzugt, sonst öffentlicher Mainnet-RPC. */
 export const solanaRpcUrl = () =>
   env.HELIUS_RPC_URL ?? env.SOLANA_RPC_URL ?? 'https://api.mainnet-beta.solana.com';
+
+export const solanaDevnetRpcUrl = () =>
+  env.SOLANA_DEVNET_RPC_URL || 'https://api.devnet.solana.com';
 
 // Migrationen brauchen die direkte (ungepoolte) Verbindung.
 export const directDbUrl = () => env.NEON_DB_URL.replace('-pooler.', '.');
