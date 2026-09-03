@@ -181,7 +181,13 @@ Collateral-Vaults (nur Trades bewegen ihn) und trägt Fehlendes nach — Web/Kee
 schreiben Fills nur „best effort". Positionslisten IMMER über `listAllPerpMarkets`
 (pausierte/Settlement-Märkte dürfen keine Position verschwinden lassen). Alle Loops
 nutzen `apps/worker/src/sleep.ts`. Migrationen: `db:generate` → Datei + Journal-Tag
-umbenennen → `db:migrate`. Offen: Wallet-Login-Umbau (Kap. 4 Frage 11), SL/TP (v1.1).
+umbenennen → `db:migrate`. **Treasury NIE das USDC-ATA eines handelnden Wallets**
+(Armins Solflare = Payer-Key ⇒ `trader_usdc == treasury_usdc` ⇒ Anchor 2040; seit
+03.09. ATA des Config-PDA `GQ3taWXF…`). **SpaceX ist börsennotiert (IPO 12.06.2026,
+NASDAQ: SPCX)**: M1-Markt 7 + M2-Markt 14 (SPCXx), Composite-Markt 21 = `SPCX-COMPOSITE`
+pausiert; Classifier kennt keine SPCX-Sonderregel mehr. Drift-Halt öffnet per Loop
+`perp-reopen` nach 15 min stabilem Index (DB-Status = Operator-Absicht). Offen:
+Wallet-Login-Umbau (Kap. 4 Frage 11, Armin: später), SL/TP (v1.1), Orderbuch-Frage.
 
 ## Umgebung
 

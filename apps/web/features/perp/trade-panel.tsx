@@ -5,10 +5,10 @@
 // Liquidation VOR dem Klick. Signieren über den Privy-Dienst (kein Hook hier), inline.
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { borrowRateBpsPerHour, overrideActive, utilizationBps } from '@ssc/shared/perp/math';
+import { borrowRateBpsPerHour, cautionMode, overrideActive, utilizationBps } from '@ssc/shared/perp/math';
 import { deviationBp, MARKET_STATUS, SESSION, SIDE, toE6 } from '@ssc/shared/perp/constants';
 import { sessionFromMessage } from '@ssc/shared/perp/session';
-import { capsLike, marketParams, vaultLike, type MarketState, type VaultState } from '@ssc/shared/perp/state';
+import { capsLike, marketParams, positionLike, vaultLike, type MarketState, type PositionState, type VaultState } from '@ssc/shared/perp/state';
 import { isDevnet, solscanTx } from '../../lib/cluster.ts';
 import { bpsClass, fmtAge, fmtBps } from '../../lib/fmt.ts';
 import { privyService } from '../../lib/privy-service.ts';
@@ -19,6 +19,8 @@ import { convergenceExample, convergenceSide, leverageOptions, REASON_TEXT, SESS
 
 export interface TradePanelMarket {
   id: number;
+  /** Market-PDA (base58) — Positionen referenzieren den Markt darüber */
+  address: string;
   symbol: string;
   marketType: 'index' | 'convergence' | 'pre_ipo';
   ticker: string;
@@ -66,6 +68,7 @@ export function TradePanel({
   const [chain, setChain] = useState<{ market: MarketState | null; vault: VaultState | null }>({ market: initialState, vault: initialVault });
   const [phase, setPhase] = useState<Phase>({ step: 'idle' });
   const [usdcBalance, setUsdcBalance] = useState<number | null>(null);
+  const [positions, setPositions] = useState<PositionState[]>([]);
   const [preIpoAck, setPreIpoAck] = useState(true);
   const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000));
   const { indices, connected } = usePerpIndex([market.symbol]);
@@ -106,17 +109,25 @@ export function TradePanel({
     return () => clearInterval(t);
   }, [refreshChain]);
 
+  // Saldo + eigene Positionen: ein Open verschmilzt mit der Position derselben Seite — die
+  // Vorschau muss deshalb die Summe prüfen (Max 2.500 $ je Position, Margin auf alles).
   const loadBalance = useCallback(async () => {
     if (!viewerAddress) return;
     try {
-      const res = await fetch('/api/account/balances', { headers: await apiHeaders() });
-      if (!res.ok) return;
-      const json = (await res.json()) as { wallets: { address: string; usdc: number | null }[] };
-      setUsdcBalance(json.wallets.find((w) => w.address === viewerAddress)?.usdc ?? null);
+      const headers = await apiHeaders();
+      const [bal, pos] = await Promise.all([fetch('/api/account/balances', { headers }), fetch('/api/perp/positions', { headers })]);
+      if (bal.ok) {
+        const json = (await bal.json()) as { wallets: { address: string; usdc: number | null }[] };
+        setUsdcBalance(json.wallets.find((w) => w.address === viewerAddress)?.usdc ?? null);
+      }
+      if (pos.ok) {
+        const json = (await pos.json()) as { positions: PositionState[] };
+        setPositions(json.positions.filter((p) => p.owner === viewerAddress && p.market === market.address));
+      }
     } catch {
-      /* Saldo ist Komfort */
+      /* Saldo/Positionen sind Komfort — das Programm entscheidet zuletzt */
     }
-  }, [viewerAddress]);
+  }, [viewerAddress, market.address]);
   useEffect(() => {
     void loadBalance();
   }, [loadBalance]);
@@ -142,16 +153,20 @@ export function TradePanel({
 
   // Caps (OI, Skew, Auslastung) VOR dem Klick — mit Markt-Aggregaten und Vault-Stand wie das Programm.
   const caps = useMemo(() => (m && chain.vault ? capsLike(m, chain.vault) : null), [m, chain.vault]);
+  const existingState = positions.find((p) => p.side === side) ?? null;
+  const existing = useMemo(() => (existingState ? positionLike(existingState) : null), [existingState]);
   const preview = useMemo(
-    () => (params ? tradePreview({ side, collateralUsd, leverageX10, indexPrice, session, params, nowSec, caps }) : null),
-    [params, side, collateralUsd, leverageX10, indexPrice, session, nowSec, caps],
+    () => (params ? tradePreview({ side, collateralUsd, leverageX10, indexPrice, session, params, nowSec, caps, existing }) : null),
+    [params, side, collateralUsd, leverageX10, indexPrice, session, nowSec, caps, existing],
   );
   const example = isM2 && preview ? convergenceExample(side, preview) : null;
 
   const utilization = chain.vault ? utilizationBps(vaultLike(chain.vault)) : null;
   const borrowBpsHr = params && utilization != null ? borrowRateBpsPerHour(params.borrowRateHrCbps, utilization) : null;
   const oiUsd = m ? BigInt(m.longCostUsd) + BigInt(m.shortCostUsd) : null;
-  const oiCapUsd = m && chain.vault ? (BigInt(chain.vault.ownedLiquidityUsd) * BigInt(m.params.maxOiShareBps)) / 10_000n : null;
+  // Angezeigt wird der WIRKSAME Cap: im Vorsichtsmodus (Insurance < 1 % TVL) halbiert, wie im Programm.
+  const caution = caps ? cautionMode(caps) : false;
+  const oiCapUsd = m && chain.vault ? (BigInt(chain.vault.ownedLiquidityUsd) * BigInt(m.params.maxOiShareBps)) / 10_000n / (caution ? 2n : 1n) : null;
 
   const busy = phase.step === 'building' || phase.step === 'signing' || phase.step === 'sending';
   const canSubmit = Boolean(viewerAddress && params && preview && !preview.reason && preview.quote && tradable && active && !busy && preIpoAck);
@@ -187,7 +202,9 @@ export function TradePanel({
   const stateText = !m
     ? 'On-chain state unavailable — cannot trade right now.'
     : !active
-      ? 'Market paused by the operator.'
+      ? m.status === MARKET_STATUS.SETTLEMENT
+        ? 'Market in settlement — positions are paid out at the settlement price, no trading.'
+        : 'Market paused — the drift breaker tripped (reopens automatically once the index has been stable for 15 minutes) or the operator paused it.'
       : isM2 && session === SESSION.RTH
         ? 'Open 24/7 · leverage capped at 2×'
         : (SESSION_TEXT[session] ?? '');
@@ -231,7 +248,7 @@ export function TradePanel({
         {oiCapUsd != null && (
           <>
             {' / '}
-            <span className="mono">{fmtE6(oiCapUsd, 0)}</span> $
+            <span className="mono">{fmtE6(oiCapUsd, 0)}</span> ${caution ? ' (caution mode: caps halved)' : ''}
           </>
         )}
         {' · Vault utilization '}
@@ -349,6 +366,13 @@ export function TradePanel({
           />
         )}
         <Row label="Position size" value={preview?.quote ? `$${fmtE6(preview.quote.costDelta)}` : '—'} />
+        {existing && (
+          <Row
+            label={`Existing ${sideWord}${isM2 ? ' deviation' : ''} · merges into one position`}
+            value={`$${fmtE6(existing.costUsd)} → ${preview?.merged ? `$${fmtE6(preview.merged.costUsd)}` : '—'} (max $${fmtE6(BigInt(m?.params.maxPositionUsd ?? '0'), 0)})`}
+            tone={preview?.reason === 'position_too_large' ? 'neg' : 'faint'}
+          />
+        )}
         <Row label={isM2 ? 'Entry (deviation + impact)' : 'Entry (index + impact)'} value={preview?.quote ? fmtPx(preview.quote.execPrice, 3) : '—'} />
         <Row
           label="Liquidation"

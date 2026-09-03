@@ -134,9 +134,9 @@ describe('classifyToken (Kategorie)', () => {
     expect(c).toMatchObject({ issuer: { slug: 'prestocks' }, category: 'pre_ipo' });
   });
 
-  it('Backpack-SPCX -> pre_ipo, andere Backpack-Token -> spot', () => {
+  it('Backpack-Token -> spot, auch SPCX (SpaceX seit 12.06.2026 börsennotiert)', () => {
     const spcx = classifyToken({ symbol: 'SPCX', name: 'SpaceX by Backpack', tags: [] }, ISSUERS);
-    expect(spcx).toMatchObject({ issuer: { slug: 'backpack' }, category: 'pre_ipo' });
+    expect(spcx).toMatchObject({ issuer: { slug: 'backpack' }, category: 'spot', ticker: 'SPCX' });
     const hood = classifyToken({ symbol: 'HOOD', name: 'Robinhood (Backpack)', tags: [] }, ISSUERS);
     expect(hood).toMatchObject({ issuer: { slug: 'backpack' }, category: 'spot' });
   });

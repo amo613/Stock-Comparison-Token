@@ -172,7 +172,58 @@ export type OpenRejection =
   | 'position_too_large'
   | 'collateral_too_small';
 
-/** Dieselben Guards wie das Programm — die UI sagt VOR dem Klick, woran es scheitern würde. */
+/** Bestehende Position derselben Seite: ein Open verschmilzt on-chain mit ihr (eine PDA je Markt, Wallet, Seite). */
+export interface ExistingPosition {
+  sizeUnits: bigint;
+  costUsd: bigint;
+  collateralUsd: bigint;
+  lockedUsd: bigint;
+}
+
+/** Position NACH dem Open (Programm prüft Margin/Größen auf der Summe, nicht auf der Order). */
+export interface MergedPosition {
+  sizeUnits: bigint;
+  costUsd: bigint;
+  collateralUsd: bigint;
+  lockedUsd: bigint;
+  /** Zuwachs der Reserve (K4) — geht in den Vault-Auslastungs-Cap */
+  lockedDelta: bigint;
+}
+
+export interface OpenMargin {
+  quote: OpenQuote;
+  merged: MergedPosition;
+  equity: bigint;
+  required: bigint;
+}
+
+/** Quote + verschmolzene Position + Margin-Lage — Grundlage für checkOpen und die Größenwahl. */
+export const openMargin = (
+  side: number,
+  sizeUnits: bigint,
+  collateralIn: bigint,
+  indexPrice: bigint,
+  session: number,
+  p: MarketParamsLike,
+  nowSec: number,
+  existing?: ExistingPosition | null,
+): OpenMargin | null => {
+  const quote = openQuote(side, sizeUnits, collateralIn, indexPrice, p);
+  if (!quote) return null;
+  const size = (existing?.sizeUnits ?? 0n) + sizeUnits;
+  const costUsd = (existing?.costUsd ?? 0n) + quote.costDelta;
+  const collateralUsd = (existing?.collateralUsd ?? 0n) + quote.collateralAfterFee;
+  const lockedUsd = collateralUsd > 0n ? bpsCeil(collateralUsd, p.reserveBps) : 0n;
+  const merged: MergedPosition = { sizeUnits: size, costUsd, collateralUsd, lockedUsd, lockedDelta: lockedUsd - (existing?.lockedUsd ?? 0n) };
+  return {
+    quote,
+    merged,
+    equity: equity(collateralUsd, pnl(side, size, costUsd, indexPrice)),
+    required: initialMarginRequired(costUsd, session, p, nowSec),
+  };
+};
+
+/** Dieselben Guards wie das Programm (auf der verschmolzenen Position) — die UI sagt VOR dem Klick, woran es scheitern würde. */
 export const checkOpen = (
   side: number,
   sizeUnits: bigint,
@@ -181,16 +232,16 @@ export const checkOpen = (
   session: number,
   p: MarketParamsLike,
   nowSec: number,
-): { ok: true; quote: OpenQuote } | { ok: false; reason: OpenRejection } => {
-  const quote = openQuote(side, sizeUnits, collateralIn, indexPrice, p);
-  if (!quote) return { ok: false, reason: 'impact_too_large' };
-  if (quote.collateralAfterFee < 0n) return { ok: false, reason: 'fee_exceeds_collateral' };
-  const eq = equity(quote.collateralAfterFee, pnl(side, sizeUnits, quote.costDelta, indexPrice));
-  if (eq < initialMarginRequired(quote.costDelta, session, p, nowSec)) return { ok: false, reason: 'insufficient_margin' };
-  if (quote.costDelta < p.minPositionUsd) return { ok: false, reason: 'position_too_small' };
-  if (quote.costDelta > p.maxPositionUsd) return { ok: false, reason: 'position_too_large' };
-  if (quote.collateralAfterFee < p.minCollateralUsd) return { ok: false, reason: 'collateral_too_small' };
-  return { ok: true, quote };
+  existing?: ExistingPosition | null,
+): { ok: true; quote: OpenQuote; merged: MergedPosition } | { ok: false; reason: OpenRejection } => {
+  const m = openMargin(side, sizeUnits, collateralIn, indexPrice, session, p, nowSec, existing);
+  if (!m) return { ok: false, reason: 'impact_too_large' };
+  if (m.merged.collateralUsd < 0n) return { ok: false, reason: 'fee_exceeds_collateral' };
+  if (m.equity < m.required) return { ok: false, reason: 'insufficient_margin' };
+  if (m.merged.costUsd < p.minPositionUsd) return { ok: false, reason: 'position_too_small' };
+  if (m.merged.costUsd > p.maxPositionUsd) return { ok: false, reason: 'position_too_large' };
+  if (m.merged.collateralUsd < p.minCollateralUsd) return { ok: false, reason: 'collateral_too_small' };
+  return { ok: true, quote: m.quote, merged: m.merged };
 };
 
 /**

@@ -13,6 +13,7 @@ import {
   tokensForUnderlyings,
 } from '@ssc/shared/db/queries/underlyings';
 import { scaleSeries } from '@ssc/shared/math/multiplier-history';
+import { marketPda } from '@ssc/shared/perp/program';
 import type { MarketState, VaultState } from '@ssc/shared/perp/state';
 import { primaryViewerWallet } from '../../../features/account/wallets.ts';
 import { mapChartPayload } from '../../../features/asset/chart-data.ts';
@@ -82,7 +83,7 @@ export default async function AssetPage({ params, searchParams }: Props) {
   const convergence: Record<number, ConvergenceDto> = {};
   for (const m of m2Markets) {
     convergence[m.token!.id] = {
-      market: { id: m.id, symbol: m.symbol, marketType: 'convergence', ticker: underlying.ticker, tokenSymbol: m.token!.symbol, maxLeverageOpenX10: m.maxLeverageOpenX10 },
+      market: { id: m.id, address: marketPda(m.id).toBase58(), symbol: m.symbol, marketType: 'convergence', ticker: underlying.ticker, tokenSymbol: m.token!.symbol, maxLeverageOpenX10: m.maxLeverageOpenX10 },
       state: chainMarkets.get(m.id) ?? null,
       vault: vaultState,
       viewerAddress,
@@ -279,6 +280,7 @@ export default async function AssetPage({ params, searchParams }: Props) {
             <TradePanel
               market={{
                 id: perpMarket.id,
+                address: marketPda(perpMarket.id).toBase58(),
                 symbol: perpMarket.symbol,
                 marketType: perpMarket.marketType,
                 ticker: underlying.ticker,

@@ -4,16 +4,16 @@
 import {
   checkCaps,
   checkOpen,
-  equity,
-  initialMarginRequired,
   liquidationPrice,
   maxLeverageX10,
-  openQuote,
+  openMargin,
   pnl,
   sizeForCollateral,
   type CapRejection,
   type CapsLike,
+  type ExistingPosition,
   type MarketParamsLike,
+  type MergedPosition,
   type OpenQuote,
   type OpenRejection,
 } from '@ssc/shared/perp/math';
@@ -40,6 +40,8 @@ export const leverageOptions = (session: number, p: MarketParamsLike, nowSec: nu
 export interface TradePreview {
   sizeUnits: bigint;
   quote: OpenQuote | null;
+  /** Position nach dem Open (bei bestehender Position derselben Seite: die Summe) */
+  merged: MergedPosition | null;
   reason: OpenRejection | CapRejection | 'no_index' | 'no_collateral' | 'leverage_over_cap' | null;
   liquidationPrice: bigint | null;
   /** Abstand Index → Liquidation in % (negativ bei Long) */
@@ -52,8 +54,8 @@ export interface TradePreview {
  * Größe für Einsatz × Hebel, die die Margin-Prüfung des Programms MIT Fee und Impact besteht:
  * am Cap (5× bei 20 % Margin) würde die naive Größe immer scheitern, weil die Fee vom
  * Collateral abgeht und der Impact die Kostenbasis anhebt. Skaliert die Größe auf das
- * Verhältnis Equity/Anforderung (konvergiert in 1–2 Schritten); bleibt es unerfüllbar,
- * liefert die Vorschau ehrlich „insufficient_margin".
+ * Verhältnis Equity/Anforderung der VERSCHMOLZENEN Position (konvergiert in 1–2 Schritten);
+ * bleibt es unerfüllbar, liefert die Vorschau ehrlich „insufficient_margin".
  */
 export const sizeForLeverage = (input: {
   side: number;
@@ -63,18 +65,16 @@ export const sizeForLeverage = (input: {
   session: number;
   params: MarketParamsLike;
   nowSec: number;
+  existing?: ExistingPosition | null;
 }): bigint => {
   let size = sizeForCollateral(input.collateralUsd, input.leverageX10, input.indexPrice);
   for (let i = 0; i < 4 && size > 0n; i++) {
-    const check = checkOpen(input.side, size, input.collateralUsd, input.indexPrice, input.session, input.params, input.nowSec);
+    const check = checkOpen(input.side, size, input.collateralUsd, input.indexPrice, input.session, input.params, input.nowSec, input.existing);
     if (check.ok || check.reason !== 'insufficient_margin') return size;
-    const q = openQuote(input.side, size, input.collateralUsd, input.indexPrice, input.params);
-    if (!q) return size;
-    const eq = equity(q.collateralAfterFee, pnl(input.side, size, q.costDelta, input.indexPrice));
-    const need = initialMarginRequired(q.costDelta, input.session, input.params, input.nowSec);
-    if (eq <= 0n || need <= 0n) return size;
+    const m = openMargin(input.side, size, input.collateralUsd, input.indexPrice, input.session, input.params, input.nowSec, input.existing);
+    if (!m || m.equity <= 0n || m.required <= 0n) return size;
     // 0,05 % Sicherheitsabschlag gegen Rundung (Fee/Impact runden pro Vault auf)
-    size = (size * eq * 9_995n) / (need * 10_000n);
+    size = (size * m.equity * 9_995n) / (m.required * 10_000n);
   }
   return size;
 };
@@ -89,19 +89,22 @@ export const tradePreview = (input: {
   nowSec: number;
   /** Markt-Aggregate + Vault für OI-/Skew-/Auslastungs-Cap; ohne Stand entfällt der Vorab-Check (Programm entscheidet) */
   caps?: CapsLike | null;
+  /** bestehende Position derselben Seite — das Open verschmilzt damit (Guards auf der Summe) */
+  existing?: ExistingPosition | null;
 }): TradePreview => {
-  const empty: TradePreview = { sizeUnits: 0n, quote: null, reason: null, liquidationPrice: null, liquidationDistancePct: null, priceLimit: 0n };
+  const empty: TradePreview = { sizeUnits: 0n, quote: null, merged: null, reason: null, liquidationPrice: null, liquidationDistancePct: null, priceLimit: 0n };
   if (input.indexPrice == null || input.indexPrice <= 0n) return { ...empty, reason: 'no_index' };
   if (input.collateralUsd == null || input.collateralUsd <= 0n) return { ...empty, reason: 'no_collateral' };
   if (input.leverageX10 > maxLeverageX10(input.session, input.params, input.nowSec)) return { ...empty, reason: 'leverage_over_cap' };
 
   const sizeUnits = sizeForLeverage({ ...input, collateralUsd: input.collateralUsd, indexPrice: input.indexPrice });
-  const check = checkOpen(input.side, sizeUnits, input.collateralUsd, input.indexPrice, input.session, input.params, input.nowSec);
+  const check = checkOpen(input.side, sizeUnits, input.collateralUsd, input.indexPrice, input.session, input.params, input.nowSec, input.existing);
   if (!check.ok) return { ...empty, sizeUnits, reason: check.reason };
   const q = check.quote;
-  const cap = input.caps ? checkCaps(input.side, q.costDelta, q.lockedUsd, input.caps, input.params) : null;
-  if (cap) return { ...empty, sizeUnits, quote: q, reason: cap };
-  const liq = liquidationPrice(input.side, sizeUnits, q.costDelta, q.collateralAfterFee, input.params.maintenanceMarginBps);
+  const cap = input.caps ? checkCaps(input.side, q.costDelta, check.merged.lockedDelta, input.caps, input.params) : null;
+  if (cap) return { ...empty, sizeUnits, quote: q, merged: check.merged, reason: cap };
+  // Liquidation der GESAMTEN Position nach dem Open
+  const liq = liquidationPrice(input.side, check.merged.sizeUnits, check.merged.costUsd, check.merged.collateralUsd, input.params.maintenanceMarginBps);
   const long = input.side === SIDE.LONG;
   const priceLimit = long
     ? (q.execPrice * (BPS + BigInt(SLIPPAGE_BPS))) / BPS
@@ -109,6 +112,7 @@ export const tradePreview = (input: {
   return {
     sizeUnits,
     quote: q,
+    merged: check.merged,
     reason: null,
     liquidationPrice: liq,
     liquidationDistancePct: liq == null ? null : pctDistance(input.indexPrice, liq),

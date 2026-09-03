@@ -1,6 +1,9 @@
 // Perp-Programm auf Devnet bootstrappen — idempotent (Devnet-Resets, Kapitel 2 §5):
-// Config (Admin = Oracle = Payer-Key, Treasury = Payer-ATA des Test-USDC),
-// LP-Vault, ein Market-Account je perp_market-Zeile (Parameter aus shared/perp/params).
+// Config (Admin = Oracle = Payer-Key, Treasury = USDC-Konto des Config-PDA), LP-Vault,
+// ein Market-Account je perp_market-Zeile (Parameter aus shared/perp/params).
+// Treasury NIE auf das ATA eines Wallets legen, das selbst handelt: open/close reichen
+// trader_usdc UND treasury_usdc mutable ein — dasselbe Konto ⇒ Anchor 2040
+// (ConstraintDuplicateMutableAccount). Ist am 03.09.2026 mit dem Payer-Wallet passiert.
 //   npx tsx scripts/perp-bootstrap.ts                  anlegen, was fehlt + Status drucken
 //   npx tsx scripts/perp-bootstrap.ts --activate       zusätzlich pausierte Märkte mit erstem Publish aktivieren
 //   npx tsx scripts/perp-bootstrap.ts --update-params  Kapitel-3-Parameter (shared/perp/params) auf alle Märkte schreiben
@@ -52,12 +55,12 @@ const main = async () => {
     console.log(`  ${label}: ${sig}`);
   };
 
-  // 1) Treasury-ATA (idempotent) + Config
-  const treasury = getAssociatedTokenAddressSync(usdcMint, payer.publicKey);
+  // 1) Treasury = USDC-ATA des Config-PDA (idempotent, Rent zahlt der Payer) + Config
+  const treasury = getAssociatedTokenAddressSync(usdcMint, configPda(), true);
   const config = await program.account.config.fetchNullable(configPda());
   if (!config) {
     await send('init_config', [
-      createAssociatedTokenAccountIdempotentInstruction(payer.publicKey, treasury, payer.publicKey, usdcMint),
+      createAssociatedTokenAccountIdempotentInstruction(payer.publicKey, treasury, configPda(), usdcMint),
       await program.methods
         .initConfig(FEE_SPLIT.protocolBps, FEE_SPLIT.insuranceBps)
         .accountsStrict({
@@ -72,6 +75,9 @@ const main = async () => {
   } else {
     console.log(`  config vorhanden · admin ${config.admin.toBase58()} · oracle ${config.oracleAuthority.toBase58()}${config.paused ? ' · PAUSED' : ''}`);
     if (!config.admin.equals(payer.publicKey)) console.warn('  ⚠ Payer ist nicht Admin — Märkte anlegen/aktivieren wird scheitern');
+    if (config.treasuryUsdc.equals(getAssociatedTokenAddressSync(usdcMint, payer.publicKey, true))) {
+      console.warn('  ⚠ Treasury ist das Payer-ATA — Trades des Payer-Wallets scheitern mit 2040; update_config auf das Config-PDA-ATA');
+    }
   }
 
   // 2) LP-Vault

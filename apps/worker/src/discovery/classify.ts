@@ -131,12 +131,10 @@ export const classifyToken = (t: TokenInput, issuers: IssuerLike[]): Classificat
   const m = matchIssuer(t, issuers);
   if (!m) return null;
   const ticker = deriveTicker(t.symbol, m.issuer.symbolSuffix);
-  const category: Category =
-    m.issuer.slug === 'prestocks' ||
-    m.issuer.slug === 'tessera' ||
-    (m.issuer.slug === 'backpack' && ticker === 'SPCX')
-      ? 'pre_ipo'
-      : 'spot';
+  // Pre-IPO nur noch über den Emittenten (PreStocks/Tessera wrappen Privatmarkt-Anteile).
+  // SpaceX ist seit dem IPO am 12.06.2026 (NASDAQ: SPCX) eine normale Aktie — die frühere
+  // Sonderregel für Backpacks SPCX entfiel am 03.09.2026 (Armin).
+  const category: Category = m.issuer.slug === 'prestocks' || m.issuer.slug === 'tessera' ? 'pre_ipo' : 'spot';
   return { issuer: m.issuer, source: m.source, category, leverage: null, ticker };
 };
 

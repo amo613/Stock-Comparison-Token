@@ -95,6 +95,19 @@ describe('tradePreview', () => {
     expect(tradePreview({ side: SIDE.LONG, collateralUsd: 8n * USD, leverageX10: 20, indexPrice: 320n * USD, session: SESSION.RTH, params: M1, nowSec: NOW }).reason).toBe('collateral_too_small');
   });
 
+  it('bestehende Position derselben Seite: Guards und Liquidation gelten für die Summe (Devnet-Fall 03.09.)', () => {
+    const existing = { sizeUnits: 6_603_081n, costUsd: 2_499_934_692n, collateralUsd: 1_247_999_943n, lockedUsd: 3_743_999_829n };
+    const base = { side: SIDE.LONG, collateralUsd: 100n * USD, leverageX10: 10, indexPrice: 380_245_030n, session: SESSION.RTH, params: M1, nowSec: NOW };
+    expect(tradePreview(base).reason).toBeNull();
+    expect(tradePreview({ ...base, existing }).reason).toBe('position_too_large');
+    // kleinere bestehende Position: Summe ok, Liquidation rechnet auf 2× so viel Größe
+    const half = { ...existing, sizeUnits: 3_000_000n, costUsd: 1_140_000_000n, collateralUsd: 600n * USD, lockedUsd: 1_800n * USD };
+    const p = tradePreview({ ...base, existing: half });
+    expect(p.reason).toBeNull();
+    expect(p.merged!.costUsd).toBe(half.costUsd + p.quote!.costDelta);
+    expect(p.liquidationPrice).not.toEqual(tradePreview(base).liquidationPrice);
+  });
+
   it('Caps vor dem Klick: Skew-Cap im Vorsichtsmodus nennt den Grund, ohne Vault-Stand entscheidet das Programm', () => {
     const caps = { ownedLiquidityUsd: 100_000n * USD, insuranceUsd: 0n, totalLockedUsd: 1_496n * USD, maxUtilizationOpenBps: 7000, longCostUsd: 1_600_160_000n, shortCostUsd: 0n };
     // 800 USDC × 3× = 2.400 $ Long: 1.600 + 2.400 > 3.750 Skew-Cap (halbiert)

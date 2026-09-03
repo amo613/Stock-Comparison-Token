@@ -167,6 +167,7 @@ git commit -m "feat(perp): …"        # nur nach Armins Freigabe
 | `N write transactions failed` | Devnet/Helius verwirft Buffer-Writes | Denselben Deploy-Befehl erneut (Buffer-Keypair) |
 | `account data too small for instruction` | Binärdatei größer als ProgramData | `solana program extend`, dann Deploy |
 | Deploy ok, altes Verhalten im Client | IDL nicht synchronisiert | `npm run perp:sync-idl`, Typecheck |
+| open/close: `ConstraintDuplicateMutableAccount` (2040) an `treasury_usdc` | Treasury war das USDC-ATA eines Wallets, das selbst handelt (Bootstrap 03.09.: Payer-ATA) — `trader_usdc` == `treasury_usdc` | Treasury = ATA des Config-PDA (Bootstrap-Default seit 03.09.); Bestand per `update_config(treasury_usdc)` umlegen. Web cached die Config 60 s |
 | `next build`: `'@anchor-lang/core' does not contain a default export` / `Cannot destructure 'AnchorProvider'` | Paket ohne `exports`-Map: Webpack nimmt den ESM-Build (`module`, kein Default, kein `Wallet`), Node/tsx den CJS-Build (`main`, nur `default`) | `program.ts` löst Namespace-Import beidseitig auf; Next hält das Paket in `serverExternalPackages`; Client-Komponenten importieren NUR `perp/constants` |
 | Publisher: `BadSequence` in Serie | Zweiter Publisher läuft (lokal + Railway) | Einen stoppen; die Chain ist die einzige seq-Wahrheit |
 | Publisher: `IndexBandExceeded` | Sprung > Band ohne Gap-Staging | Kommt nicht vor, solange `plan.ts` das Band (90 %) einhält — sonst Bug im Planer |

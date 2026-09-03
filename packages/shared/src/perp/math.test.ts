@@ -80,6 +80,26 @@ describe('openQuote — identische Zahlen wie die LiteSVM-Suite', () => {
     expect(checkOpen(SIDE.LONG, 4_000n * USD, 1_000_000n * USD, 320n * USD, SESSION.RTH, M1, NOW)).toEqual({ ok: false, reason: 'impact_too_large' });
   });
 
+  it('Open verschmilzt mit der Position derselben Seite: Größen- und Margin-Guards gelten für die Summe', () => {
+    // Devnet 03.09.: Long 6,603081 Einheiten, Kosten 2.499,934692 (Max 2.500) — 100 $ mehr ⇒ PositionTooLarge
+    const existing = { sizeUnits: 6_603_081n, costUsd: 2_499_934_692n, collateralUsd: 1_247_999_943n, lockedUsd: 3_743_999_829n };
+    const index = 380_245_030n;
+    const size = sizeForCollateral(100n * USD, 10, index);
+    expect(checkOpen(SIDE.LONG, size, 100n * USD, index, SESSION.RTH, M1, NOW)).toMatchObject({ ok: true }); // allein wäre es ok
+    expect(checkOpen(SIDE.LONG, size, 100n * USD, index, SESSION.RTH, M1, NOW, existing)).toEqual({ ok: false, reason: 'position_too_large' });
+    // Aufstocken mit wenig Collateral zieht die Margin der GESAMTEN Position heran (wie open_position)
+    const small = { sizeUnits: 1n * USD, costUsd: 320_032_000n, collateralUsd: 119_743_974n, lockedUsd: 359_231_922n };
+    const r = checkOpen(SIDE.LONG, 1n * USD, 16n * USD, 320n * USD, SESSION.RTH, M1, NOW, small);
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.merged.costUsd).toBe(640_064_000n);
+      expect(r.merged.collateralUsd).toBe(119_743_974n + 16n * USD - 256_026n);
+      expect(r.merged.lockedDelta).toBe(r.merged.lockedUsd - small.lockedUsd);
+    }
+    // dieselbe Aufstockung im Earnings-Fenster (3×): 213,33 > Equity ⇒ abgelehnt — die LiteSVM-Szene
+    expect(checkOpen(SIDE.LONG, 1n * USD, 16n * USD, 320n * USD, SESSION.RTH, { ...M1, overrideInitialMarginBps: 3333, overrideUntilTs: NOW + 3600 }, NOW, small)).toEqual({ ok: false, reason: 'insufficient_margin' });
+  });
+
   it('Hebel je Session und Größe aus Einsatz × Hebel', () => {
     expect(maxLeverageX10(SESSION.RTH, M1, NOW)).toBe(50);
     expect(maxLeverageX10(SESSION.OFF_HOURS, M1, NOW)).toBe(20);
