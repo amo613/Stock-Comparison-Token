@@ -1,9 +1,9 @@
 // Perp-Märkte + Index-Ticks (PERP-CONCEPT.md V1): Reads für Web/Worker,
 // Writes für die Off-Chain-Index-Engine. Source of Truth wird ab H1 die Chain;
 // diese Tabellen sind Registry + Historie ("öffentlich herleitbar", P6).
-import { and, asc, between, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, between, desc, eq, gte, inArray, sql } from 'drizzle-orm';
 import type { Db } from '../client.ts';
-import { perpIndexPoint, perpMarket, token, tokenLatest, underlying } from '../schema.ts';
+import { perpFill, perpIndexPoint, perpMarket, perpVaultSnapshot, token, tokenLatest, underlying } from '../schema.ts';
 import { bounded } from './writes.ts';
 
 export interface PerpMarketToken {
@@ -31,7 +31,12 @@ export interface PerpMarketRow {
 }
 
 /** Märkte mit laufendem Index: active + reduce_only (Closes brauchen ihn, Kapitel 1 §6.4). */
-export const listActivePerpMarkets = async (db: Db): Promise<PerpMarketRow[]> => {
+export const listActivePerpMarkets = (db: Db): Promise<PerpMarketRow[]> => listPerpMarketRows(db, false);
+
+/** Alle Märkte inkl. paused/settlement — für Positionslisten (eine Position darf nie verschwinden). */
+export const listAllPerpMarkets = (db: Db): Promise<PerpMarketRow[]> => listPerpMarketRows(db, true);
+
+const listPerpMarketRows = async (db: Db, all: boolean): Promise<PerpMarketRow[]> => {
   const rows = await db
     .select({
       id: perpMarket.id,
@@ -54,7 +59,7 @@ export const listActivePerpMarkets = async (db: Db): Promise<PerpMarketRow[]> =>
     .innerJoin(underlying, eq(perpMarket.underlyingId, underlying.id))
     .leftJoin(token, eq(perpMarket.tokenId, token.id))
     .leftJoin(tokenLatest, eq(tokenLatest.tokenId, token.id))
-    .where(inArray(perpMarket.status, ['active', 'reduce_only']))
+    .where(all ? undefined : inArray(perpMarket.status, ['active', 'reduce_only']))
     .orderBy(asc(perpMarket.id));
   return rows.map((r) => ({
     id: r.id,
@@ -83,6 +88,10 @@ export const listActivePerpMarkets = async (db: Db): Promise<PerpMarketRow[]> =>
           },
   }));
 };
+
+/** Handelbare Perp-Märkte eines Underlyings (Asset-Seite: Trade-Panel nur, wenn es einen gibt). */
+export const perpMarketsForUnderlying = async (db: Db, underlyingId: number): Promise<PerpMarketRow[]> =>
+  (await listActivePerpMarkets(db)).filter((m) => m.underlyingId === underlyingId);
 
 const MAX_INDEX = 1e13; // numeric(20,6)
 
@@ -168,6 +177,136 @@ export const getPerpIndexHistory = async (
         .orderBy(asc(perpIndexPoint.ts))
     : await db.select(cols).from(perpIndexPoint).where(where).orderBy(asc(perpIndexPoint.ts));
   return rows.map(toPoint);
+};
+
+// ---- Historie (perp_fill) -----------------------------------------------------
+
+export type PerpFillKind = 'open' | 'close' | 'liquidate' | 'settle';
+
+/** Beträge als exakte Dezimalstrings (e6ToDecimal) — numeric-Spalten, kein Float. */
+export interface PerpFillInsert {
+  signature: string;
+  eventIndex: number;
+  ts: Date;
+  marketId: number;
+  owner: string;
+  side: number;
+  kind: PerpFillKind;
+  sizeUnits: string;
+  price: string;
+  feeUsd: string;
+  pnlUsd: string | null;
+  payoutUsd: string | null;
+}
+
+export const insertPerpFills = async (db: Db, rows: PerpFillInsert[]) => {
+  if (rows.length === 0) return;
+  await db.insert(perpFill).values(rows).onConflictDoNothing();
+};
+
+/** Welche dieser Signaturen sind schon verbucht (Nachlese: nur Fehlendes von der Chain holen). */
+export const knownFillSignatures = async (db: Db, signatures: string[]): Promise<Set<string>> => {
+  if (signatures.length === 0) return new Set();
+  const rows = await db.selectDistinct({ signature: perpFill.signature }).from(perpFill).where(inArray(perpFill.signature, signatures));
+  return new Set(rows.map((r) => r.signature));
+};
+
+export interface PerpFillRow extends PerpFillInsert {
+  symbol: string;
+  ticker: string;
+  marketType: (typeof perpMarket.$inferSelect)['marketType'];
+}
+
+/** Neueste Ausführungen der Wallets eines Nutzers (Positions-Historie). */
+export const listPerpFillsForOwners = async (db: Db, owners: string[], limit = 50): Promise<PerpFillRow[]> => {
+  if (owners.length === 0) return [];
+  const rows = await db
+    .select({
+      signature: perpFill.signature,
+      eventIndex: perpFill.eventIndex,
+      ts: perpFill.ts,
+      marketId: perpFill.marketId,
+      owner: perpFill.owner,
+      side: perpFill.side,
+      kind: perpFill.kind,
+      sizeUnits: perpFill.sizeUnits,
+      price: perpFill.price,
+      feeUsd: perpFill.feeUsd,
+      pnlUsd: perpFill.pnlUsd,
+      payoutUsd: perpFill.payoutUsd,
+      symbol: perpMarket.symbol,
+      marketType: perpMarket.marketType,
+      ticker: underlying.ticker,
+    })
+    .from(perpFill)
+    .innerJoin(perpMarket, eq(perpFill.marketId, perpMarket.id))
+    .innerJoin(underlying, eq(perpMarket.underlyingId, underlying.id))
+    .where(inArray(perpFill.owner, owners))
+    .orderBy(desc(perpFill.ts), desc(perpFill.eventIndex))
+    .limit(limit);
+  return rows.map((r) => ({ ...r, kind: r.kind as PerpFillKind }));
+};
+
+/** Fee-Herkunft je Markt und Art seit `from` (Vault-Seite: woher die APR kommt). */
+export const perpFeesByMarketSince = async (db: Db, from: Date) => {
+  const rows = await db
+    .select({
+      marketId: perpFill.marketId,
+      symbol: perpMarket.symbol,
+      kind: perpFill.kind,
+      feeUsd: sql<string>`sum(${perpFill.feeUsd})`,
+      fills: sql<number>`count(*)::int`,
+    })
+    .from(perpFill)
+    .innerJoin(perpMarket, eq(perpFill.marketId, perpMarket.id))
+    .where(gte(perpFill.ts, from))
+    .groupBy(perpFill.marketId, perpMarket.symbol, perpFill.kind)
+    .orderBy(asc(perpFill.marketId), asc(perpFill.kind));
+  return rows.map((r) => ({ ...r, kind: r.kind as PerpFillKind, feeUsd: Number(r.feeUsd) }));
+};
+
+// ---- Vault-Snapshots ----------------------------------------------------------
+
+export type PerpVaultSnapshotInsert = typeof perpVaultSnapshot.$inferInsert;
+
+export const insertVaultSnapshot = async (db: Db, row: PerpVaultSnapshotInsert) => {
+  await db.insert(perpVaultSnapshot).values(row).onConflictDoNothing();
+};
+
+export interface VaultSnapshotPoint {
+  ts: Date;
+  navUsd: number;
+  sharePrice: number;
+  utilizationBps: number;
+  /** Akkumulator × 1e12 als exakter String (bigint-fähig) */
+  accFeePerShare: string;
+  cumFeesUsd: number;
+  cumBorrowFeesUsd: number;
+}
+
+export const listVaultSnapshots = async (db: Db, from: Date): Promise<VaultSnapshotPoint[]> => {
+  const rows = await db
+    .select({
+      ts: perpVaultSnapshot.ts,
+      navUsd: perpVaultSnapshot.navUsd,
+      sharePrice: perpVaultSnapshot.sharePrice,
+      utilizationBps: perpVaultSnapshot.utilizationBps,
+      accFeePerShare: perpVaultSnapshot.accFeePerShare,
+      cumFeesUsd: perpVaultSnapshot.cumFeesUsd,
+      cumBorrowFeesUsd: perpVaultSnapshot.cumBorrowFeesUsd,
+    })
+    .from(perpVaultSnapshot)
+    .where(gte(perpVaultSnapshot.ts, from))
+    .orderBy(asc(perpVaultSnapshot.ts));
+  return rows.map((r) => ({
+    ts: r.ts,
+    navUsd: Number(r.navUsd),
+    sharePrice: Number(r.sharePrice),
+    utilizationBps: r.utilizationBps,
+    accFeePerShare: r.accFeePerShare,
+    cumFeesUsd: Number(r.cumFeesUsd),
+    cumBorrowFeesUsd: Number(r.cumBorrowFeesUsd),
+  }));
 };
 
 export const getLatestPerpIndex = async (db: Db, marketId: number) => {

@@ -9,7 +9,7 @@ import { pricingJobs, pricingLoops } from './pricing/index.ts';
 import { multiplierJobs } from './multiplier/index.ts';
 import { discoveryJobs } from './discovery/index.ts';
 import { maintenanceJobs } from './maintenance/index.ts';
-import { perpJobs } from './perp/index.ts';
+import { perpJobs, perpLoops } from './perp/index.ts';
 import { faucetJobs } from './faucet/index.ts';
 import { oracleLoops } from './oracle/index.ts';
 import type { JobCtx, JobDef, LoopDef } from './types.ts';
@@ -24,7 +24,7 @@ const jobs: JobDef[] = [
   ...perpJobs,
   ...faucetJobs,
 ];
-const loops: LoopDef[] = [...pricingLoops, ...oracleLoops];
+const loops: LoopDef[] = [...pricingLoops, ...oracleLoops, ...perpLoops];
 
 const ctx: JobCtx = { db: getDb(), redis: createRedis(), pub: createRedis() };
 

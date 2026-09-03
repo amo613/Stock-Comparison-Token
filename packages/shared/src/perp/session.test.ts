@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SESSION } from './program.ts';
+import { SESSION } from './constants.ts';
 import { isTradingSession, sessionFromMessage } from './session.ts';
 
 describe('sessionFromMessage', () => {

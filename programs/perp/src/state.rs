@@ -113,7 +113,15 @@ pub struct Market {
     pub marked_pnl: i64,                // 8  — Trader-PnL dieses Markts bei letzter Markierung
     pub cum_borrow_index: u128,         // 16
     pub last_accrual_ts: i64,           // 8
-    pub _padding: [u8; 40],             // 40
+    // Durchgang 3 (aus dem Padding, LEN unverändert): 0 = kein Skew-Cap (Alt-Konten)
+    pub max_skew_bps: u16,              // 2  — Kapitel 3: Netto-Skew-Cap je Markt (M1 750, M2 100, M3 250)
+    pub settlement_price: u64,          // 8  — gesetzt von initiate_settlement (§6.4)
+    pub settlement_ts: i64,             // 8
+    // Kapitel 3 Regel 9 (Earnings-Fenster): temporär höhere Initial Margin für Opens,
+    // gesetzt vom Publisher (set_leverage_override), nur senkend; 0 / abgelaufen = aus.
+    pub override_initial_margin_bps: u16, // 2
+    pub override_until_ts: i64,         // 8
+    pub _padding: [u8; 12],             // 12
 }
 
 impl Market {
@@ -125,7 +133,9 @@ impl Market {
         + 8 + 8 + 8 + 8 + 8 + 8
         + 8 * 6
         + 16 + 8
-        + 40; // 296
+        + 2 + 8 + 8
+        + 2 + 8
+        + 12; // 296
 }
 
 /// PDA [b"position", market, owner, side] — isolierte Margin, eine je Seite.
@@ -173,6 +183,8 @@ pub struct MarketParams {
     pub min_position_usd: u64,
     pub max_position_usd: u64,
     pub min_collateral_usd: u64,
+    /// Netto-Skew-Cap relativ zu owned (0 = aus); ≤ max_oi_share_bps
+    pub max_skew_bps: u16,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug)]

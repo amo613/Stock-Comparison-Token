@@ -5,6 +5,8 @@ const rootApi = (result: 'signed-in' | 'cancelled', authenticated = true): Privy
   signIn: vi.fn(async () => result),
   completeSignIn: vi.fn(async () => result),
   refreshSession: vi.fn(async () => authenticated),
+  signTransaction: vi.fn(async ({ transaction }) => `signed:${transaction}`),
+  identityToken: vi.fn(async () => (authenticated ? 'token' : null)),
 });
 
 describe('createPrivyService', () => {
@@ -12,8 +14,15 @@ describe('createPrivyService', () => {
     const api = rootApi('signed-in');
     const load = vi.fn(async () => api);
     const svc = createPrivyService(load);
-    const [a, b, c, d] = await Promise.all([svc.signIn(), svc.signIn(), svc.refreshSession(), svc.completeSignIn()]);
-    expect([a, b, c, d]).toEqual(['signed-in', 'signed-in', true, 'signed-in']);
+    const [a, b, c, d, e, f] = await Promise.all([
+      svc.signIn(),
+      svc.signIn(),
+      svc.refreshSession(),
+      svc.completeSignIn(),
+      svc.signTransaction({ address: 'A', transaction: 'tx' }),
+      svc.identityToken(),
+    ]);
+    expect([a, b, c, d, e, f]).toEqual(['signed-in', 'signed-in', true, 'signed-in', 'signed:tx', 'token']);
     expect(load).toHaveBeenCalledTimes(1);
     expect(api.signIn).toHaveBeenCalledTimes(2);
     expect(api.completeSignIn).toHaveBeenCalledTimes(1);

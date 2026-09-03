@@ -1,26 +1,41 @@
-// Perp-Programm-Client (Anchor 1.x): Programm-ID, PDAs, Skalen und Enums —
-// EINE Quelle für Worker (Publisher), Web (Trading-UI), Scripts (Bootstrap)
-// und die LiteSVM-Tests. IDL/Typen kommen aus `anchor build` (npm run perp:sync-idl).
-// CJS-Paket: Default-Import + Destrukturierung, damit Node-ESM (tsx), Vite und
-// Webpack dieselben Symbole sehen (Named-Imports scheitern unter tsx am CJS-Lexer).
-import anchor, { type Program as ProgramType } from '@anchor-lang/core';
+// Perp-Programm-Client (Anchor 1.x): Programm-ID, PDAs und Programm-Instanz —
+// EINE Quelle für Worker (Publisher/Keeper), Web-Server (Tx bauen), Scripts
+// (Bootstrap) und die LiteSVM-Tests. Nur serverseitig importieren; Konstanten für
+// Client-Komponenten liegen in `constants.ts` (hier re-exportiert).
+// IDL/Typen kommen aus `anchor build` (npm run perp:sync-idl).
+import * as anchorModule from '@anchor-lang/core';
+import type { Program as ProgramType } from '@anchor-lang/core';
 import { Keypair, PublicKey, type Connection } from '@solana/web3.js';
-import idl from './idl.json' with { type: 'json' };
+import { PERP_IDL } from './constants.ts';
 import type { Perp } from './types.ts';
 
-const { AnchorProvider, BN, Program, Wallet } = anchor;
+export * from './constants.ts';
 
-export const PERP_PROGRAM_ID = new PublicKey(idl.address);
-export const PERP_IDL = idl;
+// ponytail: @anchor-lang/core hat keine `exports`-Map — Node-ESM (tsx, Vitest) lädt den
+// CJS-Build (`main`) und liefert ihn nur als `default` (= module.exports, Named-Imports
+// scheitern am CJS-Lexer), Webpack nimmt den ESM-Build (`module`) mit Named Exports und
+// ohne `Wallet`. Beide Formen auflösen; Next lädt das Paket serverseitig nativ
+// (`serverExternalPackages`), damit `Wallet` da ist. Upgrade: sobald das Paket eine
+// `exports`-Map hat, Named-Imports.
+type AnchorModule = typeof anchorModule;
+const anchor: AnchorModule = (anchorModule as AnchorModule & { default?: AnchorModule }).default ?? anchorModule;
+const { AnchorProvider, BN, BorshCoder, EventParser, Program, Wallet, convertIdlToCamelCase } = anchor;
 
-/** Kapitel 1 §0: EINE Skala 1e6 für Preis, Größe und USDC. */
-export const E6 = 1_000_000n;
-export const BPS = 10_000n;
+export const PERP_PROGRAM_ID = new PublicKey(PERP_IDL.address);
 
-export const SIDE = { LONG: 1, SHORT: 2 } as const;
-export const MARKET_STATUS = { ACTIVE: 0, REDUCE_ONLY: 1, PAUSED: 2, SETTLEMENT: 3 } as const;
-export const SESSION = { RTH: 0, OFF_HOURS: 1, CLOSED: 2, HALTED: 3 } as const;
-export const MARKET_TYPE = { index: 1, convergence: 2, pre_ipo: 3 } as const;
+/** Dekodiertes Programm-Event aus Tx-Logs (`Program data:`-Zeilen) — Namen/Felder camelCase wie beim Program-Client. */
+export interface PerpEvent {
+  name: string;
+  data: Record<string, unknown>;
+}
+
+// Der Program-Client konvertiert die IDL nach camelCase (positionOpened, sizeDelta); der
+// Event-Parser muss dieselbe Sicht haben, sonst passen weder Namen noch Felder.
+let _eventParser: InstanceType<typeof EventParser> | undefined;
+export const parsePerpEvents = (logs: string[]): PerpEvent[] => {
+  _eventParser ??= new EventParser(PERP_PROGRAM_ID, new BorshCoder(convertIdlToCamelCase(PERP_IDL as Perp)));
+  return [..._eventParser.parseLogs(logs)].map((e) => ({ name: e.name, data: e.data as Record<string, unknown> }));
+};
 
 const seed = (s: string) => Buffer.from(s);
 const pda = (seeds: (Buffer | Uint8Array)[]) => PublicKey.findProgramAddressSync(seeds, PERP_PROGRAM_ID)[0];
@@ -40,12 +55,8 @@ export const marketPda = (marketId: number) => {
 export const positionPda = (market: PublicKey, owner: PublicKey, side: number) =>
   pda([seed('position'), market.toBuffer(), owner.toBuffer(), Buffer.from([side])]);
 
-/** Dezimalzahl → Fixed-Point e6 (bigint), kaufmännisch gerundet. */
-export const toE6 = (n: number): bigint => BigInt(Math.round(n * 1e6));
-export const fromE6 = (v: bigint | { toString(): string }): number => Number(BigInt(v.toString())) / 1e6;
 /** bigint/number → Anchor-BN (u64/i64/u128 in Instruktions-Args). */
 export const bn = (v: bigint | number) => new BN(v.toString());
-export const big = (v: { toString(): string }): bigint => BigInt(v.toString());
 
 /** Symbol als [u8;12], NUL-gepolstert (nur Anzeige/Logs on-chain). */
 export const symbolBytes = (symbol: string): number[] => {
@@ -64,5 +75,5 @@ export const createPerpProgram = (connection: Connection, signer?: Keypair): Per
   const provider = new AnchorProvider(connection, new Wallet(signer ?? Keypair.generate()), {
     commitment: 'confirmed',
   });
-  return new Program(idl as Perp, provider) as PerpProgram;
+  return new Program(PERP_IDL as Perp, provider) as PerpProgram;
 };

@@ -1,9 +1,12 @@
 'use client';
 // Vergleichstabelle je Kategorie (Kategorien NIE mischen — die Seite ruft die
 // Tabelle pro Abschnitt auf). Preisspalten flashen bei Live-Änderung
-// (.flash-pos/.flash-neg via key-Remount), Zeilen sind aufklappbar.
+// (.flash-pos/.flash-neg via key-Remount), Zeilen sind aufklappbar. Wrapper mit
+// Konvergenz-Markt (PERP-CONCEPT A.2) tragen den Ghost-Button direkt an der
+// Spread-Zahl — der Klick klappt die Zeile in das Konvergenz-Panel auf.
 import Link from 'next/link';
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import type { MarketState, VaultState } from '@ssc/shared/perp/state';
 import {
   AMPEL_LABEL,
   bpsClass,
@@ -16,11 +19,22 @@ import {
   ISSUER_COLOR,
   REFERENCE_COLOR,
 } from '../../lib/fmt.ts';
+import { TradePanel, type TradePanelMarket } from '../perp/trade-panel.tsx';
 import { useLive } from './live-context.tsx';
 import { QuotePanel } from './quote-panel.tsx';
 import { fmtMultiplier, redeemLabel, shortMint, type RouteDto, type WrapperDto } from './types.ts';
 
 const COLS = 11;
+
+/** Konvergenz-Markt eines Wrappers (M2), vom RSC geladen: Stammdaten + On-Chain-Stand. */
+export interface ConvergenceDto {
+  market: TradePanelMarket;
+  state: MarketState | null;
+  vault: VaultState | null;
+  viewerAddress: string | null;
+  /** Deep-Link `?convergence=<symbol>`: Zeile startet aufgeklappt */
+  open: boolean;
+}
 
 const num = (v: string | null | undefined): number | null => {
   if (v == null) return null;
@@ -64,9 +78,9 @@ const routeText = (r: RouteDto): string => {
   return parts.join(' · ');
 };
 
-function Row({ w }: { w: WrapperDto }) {
+function Row({ w, cv }: { w: WrapperDto; cv?: ConvergenceDto }) {
   const { prices } = useLive();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(cv?.open ?? false);
   const [copied, setCopied] = useState(false);
 
   const msg = w.symbol ? prices.get(w.symbol) : undefined;
@@ -96,6 +110,8 @@ function Row({ w }: { w: WrapperDto }) {
     });
   };
 
+  // A.2: der Knopf direkt an der Zahl — nur wenn ein Markt existiert UND die Ampel liquid steht.
+  const tradeable = cv != null && w.tradability === 'liquid';
   const label = w.symbol ?? w.mint;
   return (
     <>
@@ -164,6 +180,21 @@ function Row({ w }: { w: WrapperDto }) {
             <span className="ampel" data-t={w.tradability}>
               {AMPEL_LABEL[w.tradability]}
             </span>
+            {tradeable && (
+              <button
+                type="button"
+                className="btn btn-ghost"
+                style={{ padding: '1px 7px', fontSize: 11 }}
+                title="Trade the deviation from fair value (convergence market)"
+                aria-expanded={open}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setOpen(true);
+                }}
+              >
+                ⇄ trade
+              </button>
+            )}
           </span>
         </td>
         <td className="num">{fmtUsd(execScaled(w.latest?.execPrice1k))}</td>
@@ -185,6 +216,17 @@ function Row({ w }: { w: WrapperDto }) {
                 gap: 20,
               }}
             >
+              {cv && (
+                <div style={{ gridColumn: '1 / -1' }}>
+                  {tradeable ? (
+                    <TradePanel market={cv.market} initialState={cv.state} initialVault={cv.vault} viewerAddress={cv.viewerAddress} variant="inline" />
+                  ) : (
+                    <p className="faint" style={{ margin: 0, fontSize: 12 }}>
+                      Convergence market {cv.market.symbol} exists, but the wrapper is not in the “liquid” tier — no opens until the tier is back.
+                    </p>
+                  )}
+                </div>
+              )}
               <div>
                 <div className="label" style={{ marginBottom: 8 }}>
                   Access routes
@@ -271,7 +313,7 @@ function Row({ w }: { w: WrapperDto }) {
   );
 }
 
-export function WrapperTable({ tokens }: { tokens: WrapperDto[] }) {
+export function WrapperTable({ tokens, convergence }: { tokens: WrapperDto[]; convergence?: Record<number, ConvergenceDto> }) {
   return (
     <div style={{ overflowX: 'auto' }}>
       <table className="data">
@@ -292,7 +334,7 @@ export function WrapperTable({ tokens }: { tokens: WrapperDto[] }) {
         </thead>
         <tbody>
           {tokens.map((w) => (
-            <Row key={w.tokenId} w={w} />
+            <Row key={w.tokenId} w={w} cv={convergence?.[w.tokenId]} />
           ))}
         </tbody>
       </table>

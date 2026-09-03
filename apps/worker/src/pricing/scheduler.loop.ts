@@ -22,6 +22,7 @@ import {
   volatilityKey,
   type PriceMessage,
 } from '@ssc/shared/redis';
+import { sleep } from '../sleep.ts';
 import type { JobCtx, LoopDef } from '../types.ts';
 import type { TokenRow } from './db.ts';
 import {
@@ -32,18 +33,6 @@ import {
   refKey,
   type RefValue,
 } from './signals.ts';
-
-const sleep = (ms: number, signal: AbortSignal) =>
-  new Promise<void>((resolve) => {
-    if (signal.aborted || ms <= 0) return resolve();
-    const done = () => {
-      clearTimeout(t);
-      signal.removeEventListener('abort', done);
-      resolve();
-    };
-    const t = setTimeout(done, ms);
-    signal.addEventListener('abort', done);
-  });
 
 // ponytail: Token-Stammdaten 60 s prozess-cachen — neue Token tauchen über den
 // Sweep ohnehin erst in der Due-Queue auf; eine DB-Query pro Tick wäre Unfug.

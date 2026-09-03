@@ -107,7 +107,8 @@ pub(crate) fn handler(ctx: Context<OpenPosition>, side: u8, size_units: u64, col
     }
     // Kostenbasis: Long AUF (Trader zahlt), Short AB (Guthaben des Traders) — §5.1.
     let cost_delta = if long { notional_ceil(size_units, px)? } else { notional_floor(size_units, px)? };
-    let open_fee = bps_ceil(cost_delta, market.open_fee_bps)?;
+    // Kapitel 3: Open-Fee-Floor 0,10 USDC (Spam-Untergrenze).
+    let open_fee = bps_ceil(cost_delta, market.open_fee_bps)?.max(OPEN_FEE_FLOOR_USD);
 
     // Collateral rein, Fee raus (Split), Rest bleibt Margin.
     usdc_from_user(
@@ -126,7 +127,7 @@ pub(crate) fn handler(ctx: Context<OpenPosition>, side: u8, size_units: u64, col
 
     // Initial Margin je Session, Größen-Guards.
     let eq = equity(position.collateral_usd, pnl(side, position.size_units, position.cost_usd, market.index_price)?);
-    require!(eq >= initial_margin_required(market, position.cost_usd)? as i128, PerpError::InsufficientMargin);
+    require!(eq >= initial_margin_required(market, position.cost_usd, now)? as i128, PerpError::InsufficientMargin);
     require!(position.cost_usd >= market.min_position_usd, PerpError::PositionTooSmall);
     require!(position.cost_usd <= market.max_position_usd, PerpError::PositionTooLarge);
     require!(position.collateral_usd >= market.min_collateral_usd, PerpError::CollateralTooSmall);

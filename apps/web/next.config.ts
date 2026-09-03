@@ -5,6 +5,10 @@ import { join } from 'node:path';
 const nextConfig: NextConfig = {
   // @ssc/shared wird als TS-Quelle konsumiert — Next transpiliert es mit.
   transpilePackages: ['@ssc/shared'],
+  // @anchor-lang/core hat keine `exports`-Map: gebündelt nähme Webpack den ESM-Build
+  // (kein Default-Export, kein `Wallet`). Serverseitig nativ laden = derselbe CJS-Build,
+  // den tsx (Worker, Scripts) und Vitest sehen. Client-Code importiert nur `perp/constants`.
+  serverExternalPackages: ['@anchor-lang/core'],
   // Monorepo-Root explizit (in ~ liegt eine fremde package-lock.json,
   // die Nexts Workspace-Erkennung sonst verwirrt).
   outputFileTracingRoot: join(__dirname, '../..'),

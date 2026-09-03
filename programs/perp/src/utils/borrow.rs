@@ -129,7 +129,12 @@ mod tests {
             marked_pnl: 0,
             cum_borrow_index: 0,
             last_accrual_ts: 1_000,
-            _padding: [0; 40],
+            max_skew_bps: 750,
+            settlement_price: 0,
+            settlement_ts: 0,
+            override_initial_margin_bps: 0,
+            override_until_ts: 0,
+            _padding: [0; 12],
         };
         accrue_market(&mut m, &vault(100, 100), 4_600).unwrap();
         assert_eq!(m.cum_borrow_index, 500_000_000);

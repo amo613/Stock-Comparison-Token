@@ -2,7 +2,7 @@
 // liefert phase + Eröffnungs-Hebel, das Programm kennt 0 RTH / 1 off-hours /
 // 2 closed / 3 halted. RTH = voller Eröffnungs-Hebel des Markts.
 import type { PerpIndexMessage } from '../redis.ts';
-import { SESSION } from './program.ts';
+import { SESSION } from './constants.ts';
 
 export type Session = (typeof SESSION)[keyof typeof SESSION];
 

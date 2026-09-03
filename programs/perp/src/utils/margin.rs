@@ -20,14 +20,24 @@ pub fn equity(collateral_usd: u64, pnl: i128) -> i128 {
     collateral_usd as i128 + pnl
 }
 
-/// Initial Margin auf die Kostenbasis, Regime nach Session.
-pub fn initial_margin_required(market: &Market, cost_usd: u64) -> Result<u64> {
-    let bps = if market.session == SESSION_RTH {
+/// Initial-Margin-Satz: Regime nach Session, angehoben durch ein laufendes
+/// Earnings-Override (Kapitel 3 Regel 9) — das Override kann den Hebel nur senken.
+pub fn initial_margin_bps(market: &Market, now: i64) -> u16 {
+    let session_bps = if market.session == SESSION_RTH {
         market.initial_margin_rth_bps
     } else {
         market.initial_margin_offhours_bps
     };
-    bps_ceil(cost_usd, bps)
+    if market.override_initial_margin_bps > 0 && now < market.override_until_ts {
+        session_bps.max(market.override_initial_margin_bps)
+    } else {
+        session_bps
+    }
+}
+
+/// Initial Margin auf die Kostenbasis.
+pub fn initial_margin_required(market: &Market, cost_usd: u64, now: i64) -> Result<u64> {
+    bps_ceil(cost_usd, initial_margin_bps(market, now))
 }
 
 /// Maintenance Margin auf das aktuelle Notional (aufgerundet).
@@ -73,5 +83,32 @@ mod tests {
     fn exec_price_shifts_against_trader() {
         assert_eq!(exec_price(100_000_000, 5, true).unwrap(), 100_050_000);
         assert_eq!(exec_price(100_000_000, 5, false).unwrap(), 99_950_000);
+    }
+
+    #[test]
+    fn earnings_override_only_lowers_leverage_and_expires() {
+        let mut m = Market {
+            market_id: 1, symbol: [0; 12], market_type: 1, status: 0, session: 0, quality: 0, bump: 0,
+            initial_margin_rth_bps: 2000, initial_margin_offhours_bps: 5000, maintenance_margin_bps: 500,
+            open_fee_bps: 8, close_fee_bps: 8, liq_fee_bps: 100, liq_keeper_share_bps: 3000, reserve_bps: 30000,
+            max_oi_share_bps: 1500, max_impact_bps: 50, max_index_age_open_sec: 60, max_index_age_close_sec: 300,
+            max_index_change_bps: 750, drift_limit_bps: 500, drift_window_sec: 300, borrow_rate_hr_cbps: 200,
+            impact_scalar_usd: 20_000_000_000, min_position_usd: 10_000_000, max_position_usd: 2_500_000_000,
+            min_collateral_usd: 10_000_000, index_price: 0, index_ts: 0, publish_time: 0, seq: 0,
+            drift_anchor_price: 0, drift_anchor_ts: 0, long_units: 0, long_cost_usd: 0, short_units: 0,
+            short_cost_usd: 0, locked_usd: 0, marked_pnl: 0, cum_borrow_index: 0, last_accrual_ts: 0,
+            max_skew_bps: 750, settlement_price: 0, settlement_ts: 0,
+            override_initial_margin_bps: 0, override_until_ts: 0, _padding: [0; 12],
+        };
+        assert_eq!(initial_margin_bps(&m, 1_000), 2000); // RTH 5x, kein Override
+        m.override_initial_margin_bps = 3333; // Earnings: max 3x bis t = 2_000
+        m.override_until_ts = 2_000;
+        assert_eq!(initial_margin_bps(&m, 1_000), 3333);
+        assert_eq!(initial_margin_bps(&m, 2_000), 2000); // abgelaufen (until exklusiv) ⇒ wieder 5x
+        m.session = 1; // Off-hours 2x bleibt strenger als das Override
+        assert_eq!(initial_margin_bps(&m, 1_000), 5000);
+        // 33,33 % von 1.600,16 = 533,333328 (exakt teilbar, kein Aufrunden nötig)
+        m.session = 0;
+        assert_eq!(initial_margin_required(&m, 1_600_160_000, 1_000).unwrap(), 533_333_328);
     }
 }

@@ -100,11 +100,23 @@ pub fn sync_locked(position: &mut Position, market: &mut Market, vault: &mut LpV
     Ok(())
 }
 
-/// OI-Cap je Seite (relativ zu owned) und Vault-Cap (Utilization für Opens).
+/// Kapitel 3 Vorsichtsmodus: Insurance < 1 % des LP-Kapitals ⇒ Caps halbiert (dünnste Phase, kleinste Segel).
+pub fn caution_mode(vault: &LpVault) -> bool {
+    (vault.insurance_usd as u128) * BPS < (vault.owned_liquidity_usd as u128) * CAUTION_INSURANCE_BPS
+}
+
+/// OI-Cap je Seite, Netto-Skew-Cap (0 = aus) — beide relativ zu owned, im Vorsichtsmodus halbiert —
+/// und Vault-Cap (Utilization für Opens). Nur bei Opens: Schließen darf nie blockiert werden (E2).
 pub fn check_caps(market: &Market, vault: &LpVault, side: u8) -> Result<()> {
+    let divisor = if caution_mode(vault) { 2 } else { 1 };
     let side_cost = if side == SIDE_LONG { market.long_cost_usd } else { market.short_cost_usd };
-    let side_cap = bps_floor(vault.owned_liquidity_usd, market.max_oi_share_bps)?;
+    let side_cap = bps_floor(vault.owned_liquidity_usd, market.max_oi_share_bps)? / divisor;
     require!(side_cost <= side_cap, PerpError::OiCapExceeded);
+    if market.max_skew_bps > 0 {
+        let skew = market.long_cost_usd.abs_diff(market.short_cost_usd);
+        let skew_cap = bps_floor(vault.owned_liquidity_usd, market.max_skew_bps)? / divisor;
+        require!(skew <= skew_cap, PerpError::SkewCapExceeded);
+    }
     let vault_cap = bps_floor(vault.owned_liquidity_usd, vault.max_utilization_open_bps)?;
     require!(vault.total_locked_usd <= vault_cap, PerpError::VaultUtilizationFull);
     Ok(())
@@ -131,6 +143,7 @@ pub fn validate_market_params(p: &MarketParams) -> Result<()> {
     require!(p.max_index_change_bps > 0 && p.max_index_change_bps <= 5_000, PerpError::InvalidParam);
     require!(p.drift_limit_bps > 0 && p.drift_window_sec > 0, PerpError::InvalidParam);
     require!(p.min_position_usd > 0 && p.max_position_usd >= p.min_position_usd, PerpError::InvalidParam);
+    require!(p.max_skew_bps <= p.max_oi_share_bps, PerpError::InvalidParam);
     Ok(())
 }
 
@@ -162,6 +175,7 @@ pub fn apply_market_params(market: &mut Market, p: &MarketParams) {
     market.min_position_usd = p.min_position_usd;
     market.max_position_usd = p.max_position_usd;
     market.min_collateral_usd = p.min_collateral_usd;
+    market.max_skew_bps = p.max_skew_bps;
 }
 
 /// Handelbarkeit nach Session (E1): nur RTH und Off-Hours; zu/halted ⇒ nichts.
@@ -204,7 +218,62 @@ mod tests {
             min_position_usd: 10_000_000,
             max_position_usd: 2_500_000_000,
             min_collateral_usd: 10_000_000,
+            max_skew_bps: 750,
         }
+    }
+
+    fn vault(owned: u64, insurance: u64) -> LpVault {
+        LpVault {
+            liquidity_vault: Pubkey::default(),
+            collateral_vault: Pubkey::default(),
+            insurance_vault: Pubkey::default(),
+            fee_vault: Pubkey::default(),
+            owned_liquidity_usd: owned,
+            total_locked_usd: 0,
+            traders_pnl_cache: 0,
+            total_shares: 0,
+            fee_pool_usd: 0,
+            acc_fee_per_share: 0,
+            insurance_usd: insurance,
+            lock_seconds: 0,
+            max_utilization_open_bps: 7000,
+            max_utilization_withdraw_bps: 8500,
+            min_deposit_usd: 0,
+            cum_fees_usd: 0,
+            cum_borrow_fees_usd: 0,
+            bump: 0,
+            _padding: [0; 39],
+        }
+    }
+
+    #[test]
+    fn caution_mode_halves_caps_and_skew_cap_bites() {
+        let mut m = Market {
+            market_id: 1, symbol: [0; 12], market_type: 1, status: 0, session: 0, quality: 0, bump: 0,
+            initial_margin_rth_bps: 2000, initial_margin_offhours_bps: 5000, maintenance_margin_bps: 500,
+            open_fee_bps: 8, close_fee_bps: 8, liq_fee_bps: 100, liq_keeper_share_bps: 3000, reserve_bps: 30000,
+            max_oi_share_bps: 1500, max_impact_bps: 50, max_index_age_open_sec: 60, max_index_age_close_sec: 300,
+            max_index_change_bps: 750, drift_limit_bps: 500, drift_window_sec: 300, borrow_rate_hr_cbps: 200,
+            impact_scalar_usd: 20_000_000_000, min_position_usd: 10_000_000, max_position_usd: 2_500_000_000,
+            min_collateral_usd: 10_000_000, index_price: 0, index_ts: 0, publish_time: 0, seq: 0,
+            drift_anchor_price: 0, drift_anchor_ts: 0, long_units: 0, long_cost_usd: 0, short_units: 0,
+            short_cost_usd: 0, locked_usd: 0, marked_pnl: 0, cum_borrow_index: 0, last_accrual_ts: 0,
+            max_skew_bps: 750, settlement_price: 0, settlement_ts: 0,
+            override_initial_margin_bps: 0, override_until_ts: 0, _padding: [0; 12],
+        };
+        // owned 100.000: OI-Cap 15 % = 15.000, Skew 7,5 % = 7.500; Insurance 0 ⇒ Vorsichtsmodus ⇒ 7.500 / 3.750
+        let thin = vault(100_000_000_000, 0);
+        assert!(caution_mode(&thin));
+        m.long_cost_usd = 3_800_000_000; // Skew 3.800 > 3.750
+        assert!(check_caps(&m, &thin, 1).is_err());
+        let healthy = vault(100_000_000_000, 2_000_000_000); // 2 % Insurance
+        assert!(!caution_mode(&healthy));
+        assert!(check_caps(&m, &healthy, 1).is_ok());
+        m.short_cost_usd = 3_800_000_000; // Netto-Skew 0 ⇒ ok auch im Vorsichtsmodus
+        assert!(check_caps(&m, &thin, 1).is_ok());
+        m.max_skew_bps = 0; // aus (Alt-Konten): nur OI-Cap
+        m.short_cost_usd = 0;
+        assert!(check_caps(&m, &thin, 1).is_ok());
     }
 
     #[test]

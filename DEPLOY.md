@@ -3,9 +3,11 @@
 > Runbook nach dem Muster von web3-equity-platform/DEPLOY.md, angepasst auf dieses
 > Monorepo. In dieser Reihenfolge abarbeiten. Immer die **neueste** Toolchain
 > (Armin, 02.09.2026: „neueste Version, um Komplikationen zu vermeiden").
-> Zuletzt verifiziert: 02.09.2026 — Erst-Deploy Slot 492121571, Upgrades 492122783 und
-> 492157540 in je **15 s** (620 KB via TPU-Standardpfad). Data Length 620 808 B ≈ Binärgröße,
-> **kein Headroom** — vor dem nächsten größeren Upgrade `extend` (Schritt 2). Lehre des Tages: `--use-rpc` NICHT
+> Zuletzt verifiziert: 03.09.2026 — Erst-Deploy Slot 492121571, Upgrades 492122783, 492157540,
+> 492459308 und 492520136 (Earnings-Override + Event-Felder, 665 KB) in je **13–15 s** via
+> TPU-Standardpfad. Die Agave-3-CLI hat beim größeren Binary den ProgramData-Account **selbst
+> erweitert** (Data Length 620 808 → 655 096 → 665 464 B);
+> `extend` von Hand (Schritt 2) bleibt der Fallback, falls eine CLI das nicht tut. Lehre des Tages: `--use-rpc` NICHT
 > setzen — damit lief der erste Versuch 15 min und brach mit „Max retries exceeded" ab.
 
 ---
@@ -128,6 +130,15 @@ npx tsx scripts/perp-bootstrap.ts --activate   # pausierte Märkte mit erstem In
 Märkte starten PAUSED; `set_market_status(Active)` verlangt einen ersten Publish
 (`NeverPublished`). Parameter: `packages/shared/src/perp/params.ts` (Kapitel 3 (b)).
 Nach einem Devnet-Reset: Programm neu deployen, Bootstrap erneut (legt nur Fehlendes an).
+Neue Padding-Felder (z. B. `override_initial_margin_bps`) lesen auf Bestandskonten `0` = aus —
+kein Migrations-Schritt nötig; der Earnings-Loop setzt sie selbst, wenn ein Fenster läuft.
+
+### Datenbank (Historie/Snapshots)
+
+`perp_fill` und `perp_vault_snapshot` kommen per Drizzle-Migration (`npm run db:generate` →
+Datei umbenennen + Journal-Tag → `npm run db:migrate`, direkte Neon-URL). Fills schreibt das Web
+nach jeder bestätigten Perp-Tx und der Keeper nach Liquidationen; Snapshots der Worker-Loop
+`perp-vault-snapshot` (5 min) — die 7d-APR erscheint erst nach ≥ 1 Tag Punkten.
 
 ## Schritt 6 — Railway + Commit
 
@@ -156,6 +167,7 @@ git commit -m "feat(perp): …"        # nur nach Armins Freigabe
 | `N write transactions failed` | Devnet/Helius verwirft Buffer-Writes | Denselben Deploy-Befehl erneut (Buffer-Keypair) |
 | `account data too small for instruction` | Binärdatei größer als ProgramData | `solana program extend`, dann Deploy |
 | Deploy ok, altes Verhalten im Client | IDL nicht synchronisiert | `npm run perp:sync-idl`, Typecheck |
+| `next build`: `'@anchor-lang/core' does not contain a default export` / `Cannot destructure 'AnchorProvider'` | Paket ohne `exports`-Map: Webpack nimmt den ESM-Build (`module`, kein Default, kein `Wallet`), Node/tsx den CJS-Build (`main`, nur `default`) | `program.ts` löst Namespace-Import beidseitig auf; Next hält das Paket in `serverExternalPackages`; Client-Komponenten importieren NUR `perp/constants` |
 | Publisher: `BadSequence` in Serie | Zweiter Publisher läuft (lokal + Railway) | Einen stoppen; die Chain ist die einzige seq-Wahrheit |
 | Publisher: `IndexBandExceeded` | Sprung > Band ohne Gap-Staging | Kommt nicht vor, solange `plan.ts` das Band (90 %) einhält — sonst Bug im Planer |
 

@@ -61,6 +61,15 @@ pub struct IndicesPublished {
     pub timestamp: i64,
 }
 
+/// Kapitel 3 Regel 9: Earnings-Override gesetzt (initial_margin_bps 0 = aufgehoben).
+#[event]
+pub struct LeverageOverrideSet {
+    pub market_id: u16,
+    pub initial_margin_bps: u16,
+    pub until_ts: i64,
+    pub timestamp: i64,
+}
+
 #[event]
 pub struct LpDeposited {
     pub depositor: Pubkey,
@@ -141,7 +150,9 @@ pub struct PositionLiquidated {
     pub liquidator: Pubkey,
     pub market_id: u16,
     pub side: u8,
+    pub size_units: u64,
     pub index_price: u64,
+    pub pnl: i64,
     pub equity: i64,
     pub penalty: u64,
     pub keeper_reward: u64,
@@ -154,5 +165,24 @@ pub struct BadDebtIncurred {
     pub market_id: u16,
     pub shortfall: u64,
     pub covered_by_insurance: u64,
+    pub timestamp: i64,
+}
+
+#[event]
+pub struct SettlementInitiated {
+    pub market_id: u16,
+    pub settlement_price: u64,
+    pub timestamp: i64,
+}
+
+#[event]
+pub struct PositionSettled {
+    pub trader: Pubkey,
+    pub market_id: u16,
+    pub side: u8,
+    pub size_units: u64,
+    pub settlement_price: u64,
+    pub pnl: i64,
+    pub payout: u64,
     pub timestamp: i64,
 }

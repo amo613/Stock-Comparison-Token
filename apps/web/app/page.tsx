@@ -3,6 +3,7 @@
 
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { listActivePerpMarkets } from '@ssc/shared/db/queries/perp';
 import { listUnderlyings, tokensForUnderlyings } from '@ssc/shared/db/queries/underlyings';
 import { ClickableRow } from '../features/overview/clickable-row.tsx';
 import {
@@ -89,9 +90,10 @@ export default async function OverviewPage({
 }) {
   const filter = parseOverviewParams(await searchParams);
   const db = getDb();
-  const [stats, underlyings] = await Promise.all([
+  const [stats, underlyings, perpMarkets] = await Promise.all([
     loadOverviewStats(db),
     listUnderlyings(db, { ...filter, limit: LIMIT }),
+    listActivePerpMarkets(db).catch(() => []),
   ]);
   const tokenRows = await tokensForUnderlyings(
     db,
@@ -99,6 +101,14 @@ export default async function OverviewPage({
   );
   const rows = buildOverviewRows(underlyings, tokenRows);
   const now = new Date();
+  // PERP-CONCEPT A.7: dezenter Marker je Underlying mit Perp-Markt; Konvergenz-Märkte
+  // (A.2) verlinken die Spread-Zelle direkt in das aufgeklappte Panel.
+  const perpByTicker = new Map<string, { convergence: string | null }>();
+  for (const m of perpMarkets) {
+    const entry = perpByTicker.get(m.ticker) ?? { convergence: null };
+    if (m.marketType === 'convergence' && !entry.convergence) entry.convergence = m.symbol;
+    perpByTicker.set(m.ticker, entry);
+  }
   const hasFilter = Boolean(filter.q || filter.category || filter.tradability || filter.comparable);
 
   return (
@@ -169,6 +179,11 @@ export default async function OverviewPage({
                 <Link href={`/asset/${r.ticker}`} className="mono" style={{ fontWeight: 600 }}>
                   {r.ticker}
                 </Link>
+                {perpByTicker.has(r.ticker) && (
+                  <span className="faint" title="Perp market active" aria-label="Perp market active" style={{ marginLeft: 6, fontSize: 11 }}>
+                    ⇄
+                  </span>
+                )}
                 <div
                   className="muted"
                   style={{
@@ -212,6 +227,16 @@ export default async function OverviewPage({
               </td>
               <td className="num">
                 <span className={bpsClass(r.spreadBps)}>{fmtBps(r.spreadBps)}</span>
+                {perpByTicker.get(r.ticker)?.convergence && (
+                  <Link
+                    href={`/asset/${r.ticker}?convergence=${perpByTicker.get(r.ticker)!.convergence}`}
+                    title="Trade the deviation — convergence market"
+                    aria-label={`Trade the deviation of ${r.ticker}`}
+                    style={{ marginLeft: 6, fontSize: 11, color: 'var(--violet)' }}
+                  >
+                    ⇄
+                  </Link>
+                )}
                 {r.spreadCount > 1 && (
                   <div className="faint" style={smallLine}>
                     {fmtBps(r.spreadMinBps)} … {fmtBps(r.spreadMaxBps)}

@@ -1,8 +1,9 @@
 // Perp-Programm auf Devnet bootstrappen — idempotent (Devnet-Resets, Kapitel 2 §5):
 // Config (Admin = Oracle = Payer-Key, Treasury = Payer-ATA des Test-USDC),
 // LP-Vault, ein Market-Account je perp_market-Zeile (Parameter aus shared/perp/params).
-//   npx tsx scripts/perp-bootstrap.ts              anlegen, was fehlt + Status drucken
-//   npx tsx scripts/perp-bootstrap.ts --activate   zusätzlich pausierte Märkte mit erstem Publish aktivieren
+//   npx tsx scripts/perp-bootstrap.ts                  anlegen, was fehlt + Status drucken
+//   npx tsx scripts/perp-bootstrap.ts --activate       zusätzlich pausierte Märkte mit erstem Publish aktivieren
+//   npx tsx scripts/perp-bootstrap.ts --update-params  Kapitel-3-Parameter (shared/perp/params) auf alle Märkte schreiben
 import {
   createAssociatedTokenAccountIdempotentInstruction,
   getAssociatedTokenAddressSync,
@@ -34,6 +35,7 @@ const STATUS_LABEL = ['active', 'reduce_only', 'paused', 'settlement'] as const;
 
 const main = async () => {
   const activate = process.argv.includes('--activate');
+  const updateParams = process.argv.includes('--update-params');
   if (!env.TEST_USDC_MINT) throw new Error('TEST_USDC_MINT fehlt (scripts/create-test-usdc-mint.ts)');
   const usdcMint = new PublicKey(env.TEST_USDC_MINT);
   const payer = loadPayer();
@@ -112,6 +114,25 @@ const main = async () => {
         ),
       ),
     );
+  }
+
+  // 3b) Optional Parameter nachziehen (neue Felder wie max_skew_bps auf Alt-Konten, 4 je Tx)
+  if (updateParams) {
+    const existingRows = rows.filter((_, i) => existing[i] || missing.includes(rows[i]!));
+    for (let i = 0; i < existingRows.length; i += 4) {
+      const slice = existingRows.slice(i, i + 4);
+      await send(
+        `update_market_params ${slice.map((r) => r.symbol).join(', ')}`,
+        await Promise.all(
+          slice.map((r) =>
+            program.methods
+              .updateMarketParams(MARKET_PARAMS[r.marketType])
+              .accountsStrict({ admin: payer.publicKey, config: configPda(), market: marketPda(r.id) })
+              .instruction(),
+          ),
+        ),
+      );
+    }
   }
 
   // 4) Optional aktivieren: nur pausierte Märkte, die schon einen Index haben (sonst NeverPublished)

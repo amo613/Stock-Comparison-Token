@@ -82,6 +82,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
               <Link href="/">Overview</Link>
               <Link href="/?category=pre_ipo">Pre-IPO</Link>
               <Link href="/?category=leveraged">Leveraged</Link>
+              {viewer && <Link href="/positions">Positions</Link>}
+              <Link href="/vault">Vault</Link>
               <Link href="/methodology">Methodology</Link>
             </nav>
             <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 12 }}>

@@ -20,11 +20,14 @@ pub use instructions::admin::accept_admin::*;
 pub use instructions::admin::create_market::*;
 pub use instructions::admin::init_config::*;
 pub use instructions::admin::init_lp_vault::*;
+pub use instructions::admin::initiate_settlement::*;
 pub use instructions::admin::set_market_status::*;
 pub use instructions::admin::update_config::*;
 pub use instructions::admin::update_market_params::*;
+pub use instructions::keeper::force_settle_position::*;
 pub use instructions::keeper::liquidate::*;
 pub use instructions::oracle::publish_index::*;
+pub use instructions::oracle::set_leverage_override::*;
 pub use instructions::user::add_collateral::*;
 pub use instructions::user::claim_lp_fees::*;
 pub use instructions::user::close_position::*;
@@ -74,9 +77,19 @@ pub mod perp {
         instructions::admin::accept_admin::handler(ctx)
     }
 
+    /// Markt zum Settlement-Preis einfrieren (Kapitel 1 §6.4) — danach nur noch force_settle_position.
+    pub fn initiate_settlement(ctx: Context<InitiateSettlement>, settlement_price: u64) -> Result<()> {
+        instructions::admin::initiate_settlement::handler(ctx, settlement_price)
+    }
+
     // ---- Oracle ----------------------------------------------------------
     pub fn publish_index<'info>(ctx: Context<'info, PublishIndex<'info>>, updates: Vec<IndexUpdate>) -> Result<()> {
         instructions::oracle::publish_index::handler(ctx, updates)
+    }
+
+    /// Kapitel 3 Regel 9: Earnings-Override (Initial Margin für Opens anheben, befristet; 0/0 = aufheben).
+    pub fn set_leverage_override(ctx: Context<SetLeverageOverride>, initial_margin_bps: u16, until_ts: i64) -> Result<()> {
+        instructions::oracle::set_leverage_override::handler(ctx, initial_margin_bps, until_ts)
     }
 
     // ---- LP --------------------------------------------------------------
@@ -112,5 +125,9 @@ pub mod perp {
     // ---- Keeper (permissionless) ----------------------------------------
     pub fn liquidate(ctx: Context<Liquidate>) -> Result<()> {
         instructions::keeper::liquidate::handler(ctx)
+    }
+
+    pub fn force_settle_position(ctx: Context<ForceSettlePosition>) -> Result<()> {
+        instructions::keeper::force_settle_position::handler(ctx)
     }
 }

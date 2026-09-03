@@ -80,4 +80,8 @@ pub enum PerpError {
     MarketMismatch,
     #[msg("Wrong number of market accounts for the updates")]
     AccountCountMismatch,
+    #[msg("Net skew cap for this market reached")]
+    SkewCapExceeded,
+    #[msg("Market is not in settlement")]
+    NotInSettlement,
 }

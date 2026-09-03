@@ -148,6 +148,41 @@ Status-Polling). Bootstrap `scripts/perp-bootstrap.ts [--activate]`, Smoke
 `scripts/run-publisher-once.ts`, Faucet-Ops `scripts/run-faucet-once.ts`.
 Bestätigungen IMMER per Polling (`shared/solana/confirm.ts`), nie `.rpc()`.
 
+**Stand 03.09.2026 — Durchgang 3 gebaut:** `shared/perp/math.ts` spiegelt die
+Programm-Formeln in bigint (Tests gegen dieselben Handzahlen wie die LiteSVM-
+Suite — Panel und Chain dürfen nie auseinanderlaufen), `shared/perp/state.ts`
+= On-Chain-DTOs. Web: `features/perp/chain.ts` (nur Server: lesen + unsignierte
+Tx bauen), `POST /api/perp/tx` (diskriminierte Union, e6-Strings), `GET
+/api/perp/state|positions`, Signieren über `privyService.signTransaction`
+(kein Privy-Hook in Seiten), Trade-Panel auf der Asset-Seite, `/positions`,
+`/vault`. **Client-Komponenten importieren NUR `shared/perp/constants`** —
+`perp/program` zieht @anchor-lang/core (ohne `exports`-Map: Webpack = ESM-Build
+ohne Default/`Wallet`, Node = CJS) und bleibt Server-Code
+(`serverExternalPackages`). Worker: `perp/keeper.loop.ts`. Programm: Kapitel-3-Regeln (Skew-Cap
+aus Padding, `0` = aus; Vorsichtsmodus; Fee-Floors) + Settlement-Ixs; nach
+IDL-Änderungen `npm run perp:sync-idl` UND `scripts/perp-bootstrap.ts
+--update-params`. Ohne LP-Kapital lehnt das Programm jeden Open ab (OI-Cap 0):
+Devnet-Vault seeden mit `scripts/perp-seed-vault.ts`.
+
+**Stand 03.09.2026 — Durchgang 3 vollständig (Slot 492520136):** M2-Panel an der
+Spread-Zelle (`wrapper-table.tsx` → `TradePanel variant="inline"`, Deep-Link
+`?convergence=<symbol>`, M2 immer in bp), Historie `perp_fill` aus Programm-Events
+(`shared/perp/fills.ts`; Event-Parser braucht die camelCase-IDL wie der
+Program-Client — `parsePerpEvents` in `perp/program.ts`), Vault-Snapshots
+(`perp_vault_snapshot`, Loop 5 min) + NAV-Chart + 7d-APR NUR aus LP-Fees
+(`features/perp/vault-stats.ts`), Earnings-Override (Programm `set_leverage_override`
+nur Oracle-Authority, nur senkend; Worker `perp/earnings.loop.ts` mit Finnhub-Kalender,
+Fenster T−1 15:00 ET → T+1 10:00 ET = 3×), `/methodology/<markt>`, Übersichts-Marker.
+Regeln: Margin-Helfer (`initialMarginRequired`, `maxLeverageX10`, `checkOpen`)
+brauchen `nowSec` (Override-Ablauf); Panel-Größe über `sizeForLeverage` (am Cap hält
+die naive Größe die Margin nie); Caps vorab über `checkCaps` (Spiegel von
+`vault.rs`). Fill-Nachlese: Worker-Loop `perp-fills` liest die Signaturen des
+Collateral-Vaults (nur Trades bewegen ihn) und trägt Fehlendes nach — Web/Keeper
+schreiben Fills nur „best effort". Positionslisten IMMER über `listAllPerpMarkets`
+(pausierte/Settlement-Märkte dürfen keine Position verschwinden lassen). Alle Loops
+nutzen `apps/worker/src/sleep.ts`. Migrationen: `db:generate` → Datei + Journal-Tag
+umbenennen → `db:migrate`. Offen: Wallet-Login-Umbau (Kap. 4 Frage 11), SL/TP (v1.1).
+
 ## Umgebung
 
 - `.env.local`: `JUPITER_API_KEY`, `NEON_DB_URL`, `JUPITER_REFERRAL_ACCOUNT`,

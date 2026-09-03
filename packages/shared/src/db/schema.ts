@@ -455,6 +455,56 @@ export const perpIndexPoint = pgTable(
 );
 
 /**
+ * Ausführungen aus Programm-Events (PERP-CONCEPT A.4 Historie, B.2 „perp_fill
+ * schreiben"): nach der Bestätigung aus den Tx-Logs dekodiert (Web nach jeder
+ * Nutzer-Tx, Keeper nach Liquidationen). Je (signature, event_index) genau einmal.
+ */
+export const perpFill = pgTable(
+  'perp_fill',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    signature: text('signature').notNull(),
+    eventIndex: smallint('event_index').notNull(),
+    ts: ts('ts').notNull(), // Chain-Zeit aus dem Event
+    marketId: smallint('market_id')
+      .notNull()
+      .references(() => perpMarket.id),
+    owner: text('owner').notNull(),
+    side: smallint('side').notNull(), // 1 long, 2 short
+    kind: text('kind').notNull(), // 'open' | 'close' | 'liquidate' | 'settle'
+    sizeUnits: numeric('size_units', { precision: 20, scale: 6 }).notNull(),
+    // Exec-/Index-/Settlement-Preis in USD je Einheit (M2: Offset-Index 10000 + bp)
+    price: numeric('price', { precision: 20, scale: 6 }).notNull(),
+    feeUsd: numeric('fee_usd', { precision: 20, scale: 6 }).notNull(), // Open-/Close-Fee bzw. Liquidations-Penalty, 0 im Settlement
+    pnlUsd: numeric('pnl_usd', { precision: 20, scale: 6 }), // null bei open
+    payoutUsd: numeric('payout_usd', { precision: 20, scale: 6 }), // null bei open
+  },
+  (t) => [
+    unique('perp_fill_signature_event').on(t.signature, t.eventIndex),
+    index('perp_fill_owner_ts').on(t.owner, t.ts),
+    index('perp_fill_market_ts').on(t.marketId, t.ts),
+  ],
+);
+
+/** Vault-Zeitreihe (PERP-CONCEPT A.5 NAV-Chart, 7d-APR): alle 5 min vom Worker aus dem LpVault-Konto. */
+export const perpVaultSnapshot = pgTable('perp_vault_snapshot', {
+  ts: ts('ts').primaryKey(),
+  navUsd: numeric('nav_usd', { precision: 20, scale: 6 }).notNull(),
+  sharePrice: numeric('share_price', { precision: 20, scale: 6 }).notNull(),
+  ownedUsd: numeric('owned_usd', { precision: 20, scale: 6 }).notNull(),
+  lockedUsd: numeric('locked_usd', { precision: 20, scale: 6 }).notNull(),
+  tradersPnlUsd: numeric('traders_pnl_usd', { precision: 20, scale: 6 }).notNull(),
+  feePoolUsd: numeric('fee_pool_usd', { precision: 20, scale: 6 }).notNull(),
+  insuranceUsd: numeric('insurance_usd', { precision: 20, scale: 6 }).notNull(),
+  totalShares: numeric('total_shares', { precision: 20, scale: 6 }).notNull(),
+  // E8-Akkumulator „Fees je Anteil" × 1e12 (nie dekrementiert) — LP-Fee-Ertrag je Fenster = Δ × Anteile
+  accFeePerShare: numeric('acc_fee_per_share', { precision: 40, scale: 0 }).notNull(),
+  cumFeesUsd: numeric('cum_fees_usd', { precision: 20, scale: 6 }).notNull(),
+  cumBorrowFeesUsd: numeric('cum_borrow_fees_usd', { precision: 20, scale: 6 }).notNull(),
+  utilizationBps: integer('utilization_bps').notNull(),
+});
+
+/**
  * Devnet-Faucet (PERP-CONCEPT E4/E5): jede Anfrage eine Zeile — Rate-Limit
  * (USDC je Wallet/IP und Tag) und der einmalige SOL-Grant je Wallet werden
  * aus dieser Historie entschieden; der Worker führt aus und trägt Signatur/Status ein.

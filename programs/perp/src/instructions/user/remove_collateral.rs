@@ -79,7 +79,7 @@ pub(crate) fn handler(ctx: Context<RemoveCollateral>, amount: u64) -> Result<()>
     require!(remaining >= market.min_collateral_usd, PerpError::CollateralTooSmall);
     let eq = equity(remaining, pnl(position.side, position.size_units, position.cost_usd, market.index_price)?);
     let notional_now = notional_ceil(position.size_units, market.index_price)?;
-    require!(eq >= initial_margin_required(market, notional_now)? as i128, PerpError::InsufficientMargin);
+    require!(eq >= initial_margin_required(market, notional_now, now)? as i128, PerpError::InsufficientMargin);
 
     usdc_from_vault(sinks.source, &ctx.accounts.trader_usdc.to_account_info(), sinks.lp_vault, sinks.lp_vault_bump, sinks.token_program, amount)?;
     position.collateral_usd = remaining;

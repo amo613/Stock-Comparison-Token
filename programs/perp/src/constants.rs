@@ -54,3 +54,9 @@ pub const MIN_INDEX_AGE_SEC: u16 = 5;
 pub const MAX_INDEX_AGE_SEC: u16 = 3_600;
 /// Zeit-Skew-Schutz für publish_time (Kapitel 2 §1.2).
 pub const MAX_PUBLISH_SKEW_SEC: i64 = 30;
+
+/// Kapitel 3 Fees: Open-Fee-Floor 0,10 USDC (Spam-Untergrenze), Keeper-Bounty-Floor 1 USDC.
+pub const OPEN_FEE_FLOOR_USD: u64 = 100_000;
+pub const KEEPER_FLOOR_USD: u64 = 1_000_000;
+/// Kapitel 3 Vorsichtsmodus: Insurance < 1 % TVL ⇒ OI-/Skew-Caps halbiert.
+pub const CAUTION_INSURANCE_BPS: u128 = 100;

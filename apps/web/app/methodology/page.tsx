@@ -305,8 +305,8 @@ conf_M3  = dispersion of the wrapper prices around the index`}</Formula>
 
       <Section id="markets" title="6 · Live — all perp markets">
         <p className="muted" style={{ margin: '6px 0 12px' }}>
-          Current index per market; “derivation” opens the raw ticks of the last hour together
-          with their inputs. List as JSON:{' '}
+          Current index per market; the market name opens its own methodology page (formula,
+          parameters, last ticks), “derivation” the raw ticks of the last hour with inputs. List as JSON:{' '}
           <a href="/api/perp/markets" className="mono" style={{ color: 'var(--violet)', fontSize: 12 }}>
             /api/perp/markets
           </a>
@@ -333,7 +333,9 @@ conf_M3  = dispersion of the wrapper prices around the index`}</Formula>
               {markets.map((m) => (
                 <tr key={m.id}>
                   <td className="mono" style={{ fontWeight: 600 }}>
-                    {m.symbol}
+                    <Link href={`/methodology/${m.symbol}`} style={{ color: 'var(--violet-bright)' }}>
+                      {m.symbol}
+                    </Link>
                     {m.tokenSymbol && (
                       <div className="faint" style={small}>
                         Wrapper {m.tokenSymbol}

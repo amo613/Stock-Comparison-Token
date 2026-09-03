@@ -5,14 +5,17 @@
 // Hauptseite bleibt unberührt (kein Remount, kein Flackern).
 import { useEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
-import { useLogin, useModalStatus, usePrivy } from '@privy-io/react-auth';
-import { useWallets, type ConnectedStandardSolanaWallet } from '@privy-io/react-auth/solana';
+import { useConnectWallet, useIdentityToken, useLogin, useModalStatus, usePrivy } from '@privy-io/react-auth';
+import { useSignTransaction, useWallets, type ConnectedStandardSolanaWallet } from '@privy-io/react-auth/solana';
 import { PrivyProviders } from '../app/privy-providers.tsx';
-import type { PrivyRootApi, SignInResult } from './privy-service.ts';
+import type { PrivyRootApi, SignInResult, SignTransactionInput } from './privy-service.ts';
 
 interface Bridge {
   login(): void;
   authenticated: boolean;
+  identityToken: string | null;
+  /** signiert base64 → base64; wirft mit Klartext, wenn das Wallet nicht verbunden ist */
+  sign(input: SignTransactionInput): Promise<string>;
 }
 
 // Phantom bindet die Seitenverbindung je Tab an das zuerst verbundene Konto;
@@ -50,6 +53,13 @@ const COMPLETE_TIMEOUT_MS = 30_000;
 // erst nach einer Schonfrist als Abbruch — und nie, wenn inzwischen eingeloggt.
 const CLOSE_GRACE_MS = 1_500;
 
+const toBytes = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+const toBase64 = (bytes: Uint8Array) => {
+  let s = '';
+  for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s);
+};
+
 const withTimeout = <T,>(promise: Promise<T>, ms: number, what: string): Promise<T> =>
   Promise.race([
     promise,
@@ -69,6 +79,9 @@ function BridgeComponent() {
   const { ready, authenticated } = usePrivy();
   const { isOpen } = useModalStatus();
   const { wallets } = useWallets();
+  const { signTransaction } = useSignTransaction();
+  const { connectWallet } = useConnectWallet();
+  const { identityToken } = useIdentityToken();
   const { login } = useLogin({
     onComplete: () => settle('signed-in'),
     onError: () => settle('cancelled'),
@@ -79,11 +92,30 @@ function BridgeComponent() {
   }, [wallets]);
 
   useEffect(() => {
-    bridge = { login: () => login(), authenticated };
+    bridge = {
+      login: () => login(),
+      authenticated,
+      identityToken,
+      sign: async ({ address, transaction }) => {
+        if (!authenticated) throw new Error('Not signed in');
+        const wallet = wallets.find((w) => w.address === address);
+        if (!wallet) {
+          // Externe Wallets werden nicht still auto-verbunden (privy-providers.tsx) — Dialog öffnen.
+          connectWallet({ suggestedAddress: address });
+          throw new Error('Connect this wallet in the dialog, then try again');
+        }
+        const { signedTransaction } = await signTransaction({
+          transaction: toBytes(transaction),
+          wallet,
+          chain: 'solana:devnet',
+        });
+        return toBase64(signedTransaction);
+      },
+    };
     if (ready) readyGate.resolve();
     // Eingeloggt, egal auf welchem Weg (OAuth-Rücksprung, Wallet) ⇒ Erfolg melden.
     if (authenticated) settle('signed-in');
-  }, [login, ready, authenticated]);
+  }, [login, ready, authenticated, identityToken, wallets, signTransaction, connectWallet]);
 
   // Modal ohne Login geschlossen (onError feuert nicht bei jedem Schließen).
   const wasOpen = useRef(false);
@@ -142,6 +174,15 @@ export const mountPrivyRoot = (): PrivyRootApi => {
     refreshSession: async () => {
       await whenReady();
       return bridge?.authenticated ?? false;
+    },
+    signTransaction: async (input) => {
+      await whenReady();
+      if (!bridge) throw new Error('Privy root not ready');
+      return bridge.sign(input);
+    },
+    identityToken: async () => {
+      await whenReady();
+      return bridge?.identityToken ?? null;
     },
   };
 };

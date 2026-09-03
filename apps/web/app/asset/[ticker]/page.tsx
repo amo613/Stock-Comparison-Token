@@ -5,6 +5,7 @@ import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { notFound } from 'next/navigation';
 import { getChartSeries } from '@ssc/shared/db/queries/chart';
+import { perpMarketsForUnderlying } from '@ssc/shared/db/queries/perp';
 import { getMultiplierHistory } from '@ssc/shared/db/queries/tokens';
 import {
   accessRoutesForTokens,
@@ -12,19 +13,24 @@ import {
   tokensForUnderlyings,
 } from '@ssc/shared/db/queries/underlyings';
 import { scaleSeries } from '@ssc/shared/math/multiplier-history';
+import type { MarketState, VaultState } from '@ssc/shared/perp/state';
+import { primaryViewerWallet } from '../../../features/account/wallets.ts';
 import { mapChartPayload } from '../../../features/asset/chart-data.ts';
+import { readMarkets, readVault } from '../../../features/perp/chain.ts';
+import { TradePanel } from '../../../features/perp/trade-panel.tsx';
+import { sessionViewer } from '../../../lib/session.ts';
 import { LivePricesProvider } from '../../../features/asset/live-context.tsx';
 import { LiveHeader, type LegendToken } from '../../../features/asset/live-header.tsx';
 import { PreIpoCompare } from '../../../features/asset/pre-ipo-compare.tsx';
 import { fmtMultiplier, type RouteDto, type WrapperDto } from '../../../features/asset/types.ts';
 import { UnifiedChart } from '../../../features/asset/unified-chart.tsx';
-import { WrapperTable } from '../../../features/asset/wrapper-table.tsx';
+import { WrapperTable, type ConvergenceDto } from '../../../features/asset/wrapper-table.tsx';
 import { CATEGORY_LABEL, fmtDate } from '../../../lib/fmt.ts';
 import { getDb } from '../../../lib/db.ts';
 
 export const dynamic = 'force-dynamic';
 
-type Props = { params: Promise<{ ticker: string }> };
+type Props = { params: Promise<{ ticker: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { ticker } = await params;
@@ -33,8 +39,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 const iso = (d: Date | null | undefined): string | null => d?.toISOString() ?? null;
 
-export default async function AssetPage({ params }: Props) {
-  const { ticker } = await params;
+export default async function AssetPage({ params, searchParams }: Props) {
+  const [{ ticker }, query] = await Promise.all([params, searchParams]);
+  // A.2 Deep-Link `?convergence=<symbol>` (Demo-Video): Wrapper-Zeile startet mit offenem Konvergenz-Panel.
+  const openConvergence = typeof query.convergence === 'string' ? query.convergence.toUpperCase() : null;
   const db = getDb();
   // Roh wie in den API-Routen — Ticker sind alphanumerisch, upper() macht die DB.
   const underlying = await getUnderlyingByTicker(db, ticker);
@@ -43,12 +51,44 @@ export default async function AssetPage({ params }: Props) {
   const rows = await tokensForUnderlyings(db, [underlying.id]);
   const tokenIds = rows.map((r) => r.token.id);
   const now = new Date();
-  const [routes, histories, chart] = await Promise.all([
+  const [routes, histories, chart, perpMarkets] = await Promise.all([
     accessRoutesForTokens(db, tokenIds),
     Promise.all(rows.map((r) => getMultiplierHistory(db, r.token.id))),
     // Initial: raw, letzte 60 min (Zeitfenster „1h") — Rest lädt der Client nach.
     getChartSeries(db, underlying.id, 'raw', new Date(now.getTime() - 3_600_000), now),
+    perpMarketsForUnderlying(db, underlying.id),
   ]);
+
+  // Trade-Panel (PERP-CONCEPT A.1/A.3) rechts mit aktivem M1/M3-Markt; M2 (Konvergenz, A.2)
+  // sitzt an der Spread-Zelle des jeweiligen Wrappers. On-Chain-Stand ist Komfort:
+  // RPC-Ausfall ⇒ Panel sagt „unavailable", die Seite bleibt.
+  const perpMarket = perpMarkets.find((m) => m.marketType === 'index' || m.marketType === 'pre_ipo') ?? null;
+  const m2Markets = perpMarkets.filter((m) => m.marketType === 'convergence' && m.token != null);
+  let chainMarkets = new Map<number, MarketState>();
+  let vaultState: VaultState | null = null;
+  let viewerAddress: string | null = null;
+  if (perpMarket || m2Markets.length > 0) {
+    const ids = [...(perpMarket ? [perpMarket.id] : []), ...m2Markets.map((m) => m.id)];
+    const [markets, vault, viewer] = await Promise.all([
+      readMarkets(ids).catch(() => new Map<number, MarketState>()),
+      readVault().catch(() => null),
+      sessionViewer(),
+    ]);
+    chainMarkets = markets;
+    vaultState = vault;
+    viewerAddress = viewer ? (primaryViewerWallet(viewer.wallets)?.address ?? null) : null;
+  }
+  const perpState = perpMarket ? (chainMarkets.get(perpMarket.id) ?? null) : null;
+  const convergence: Record<number, ConvergenceDto> = {};
+  for (const m of m2Markets) {
+    convergence[m.token!.id] = {
+      market: { id: m.id, symbol: m.symbol, marketType: 'convergence', ticker: underlying.ticker, tokenSymbol: m.token!.symbol, maxLeverageOpenX10: m.maxLeverageOpenX10 },
+      state: chainMarkets.get(m.id) ?? null,
+      vault: vaultState,
+      viewerAddress,
+      open: openConvergence === m.symbol.toUpperCase(),
+    };
+  }
 
   const routesByToken = new Map<number, RouteDto[]>();
   for (const r of routes) {
@@ -145,7 +185,7 @@ export default async function AssetPage({ params }: Props) {
           </span>
         </h2>
         {intro}
-        <WrapperTable tokens={tokens} />
+        <WrapperTable tokens={tokens} convergence={convergence} />
       </section>
     );
 
@@ -175,6 +215,8 @@ export default async function AssetPage({ params }: Props) {
           <LiveHeader tokens={legendTokens} initialStale={initialStale} />
         </div>
 
+        <div className="asset-layout" data-side={String(perpMarket != null)}>
+        <div style={{ minWidth: 0 }}>
         {chartDto.tokens.length > 0 && (
           <UnifiedChart
             initial={chartDto}
@@ -231,6 +273,25 @@ export default async function AssetPage({ params }: Props) {
         {wrappers.length === 0 && (
           <p className="muted">No confirmed token recorded for {underlying.ticker} yet.</p>
         )}
+        </div>
+        {perpMarket && (
+          <aside className="asset-side">
+            <TradePanel
+              market={{
+                id: perpMarket.id,
+                symbol: perpMarket.symbol,
+                marketType: perpMarket.marketType,
+                ticker: underlying.ticker,
+                tokenSymbol: null,
+                maxLeverageOpenX10: perpMarket.maxLeverageOpenX10,
+              }}
+              initialState={perpState}
+              initialVault={vaultState}
+              viewerAddress={viewerAddress}
+            />
+          </aside>
+        )}
+        </div>
       </LivePricesProvider>
     </main>
   );

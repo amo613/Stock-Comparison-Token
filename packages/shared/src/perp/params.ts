@@ -1,12 +1,11 @@
 // Markt- und Vault-Parameter v1 (PERP-CONCEPT Kapitel 3 (b), geändert durch
 // E7–E9/K3/K4) in Programm-Fixed-Point — EINE Quelle für Bootstrap und Tests.
 // Devnet = Mainnet-Beta-Parameter mit Test-USDC (absolute Beta-Decken gelten).
-import anchor from '@anchor-lang/core';
+import { bn } from './program.ts';
 
-const { BN } = anchor;
-type BN = InstanceType<typeof BN>;
+type BN = ReturnType<typeof bn>;
 
-const usd = (n: number) => new BN(n).mul(new BN(1_000_000));
+const usd = (n: number) => bn(BigInt(n) * 1_000_000n);
 
 export interface MarketParamsArg {
   initialMarginRthBps: number;
@@ -29,6 +28,8 @@ export interface MarketParamsArg {
   minPositionUsd: BN;
   maxPositionUsd: BN;
   minCollateralUsd: BN;
+  /** Netto-Skew-Cap relativ zu owned (Kapitel 3: halbe OI-Cap), 0 = aus */
+  maxSkewBps: number;
 }
 
 // ponytail: Borrow-Rate on-chain linear in der Auslastung (Kapitel 1 §4.3),
@@ -61,6 +62,7 @@ export const MARKET_PARAMS: Record<'index' | 'convergence' | 'pre_ipo', MarketPa
     driftWindowSec: 300,
     impactScalarUsd: usd(20_000),
     maxPositionUsd: usd(2_500),
+    maxSkewBps: 750,
   },
   // M2: 2x, MM 10 %, Reserve 2× Margin, OI 2 %, Band 250 bp, Drift 200 bp/15 min
   convergence: {
@@ -80,6 +82,7 @@ export const MARKET_PARAMS: Record<'index' | 'convergence' | 'pre_ipo', MarketPa
     driftWindowSec: 900,
     impactScalarUsd: usd(5_000),
     maxPositionUsd: usd(1_000),
+    maxSkewBps: 100,
   },
   // M3: 2x, MM 10 %, Reserve 3× Margin, OI 5 %, Band 10 %, Drift 300 bp/60 min
   pre_ipo: {
@@ -99,6 +102,7 @@ export const MARKET_PARAMS: Record<'index' | 'convergence' | 'pre_ipo', MarketPa
     driftWindowSec: 3600,
     impactScalarUsd: usd(10_000),
     maxPositionUsd: usd(1_500),
+    maxSkewBps: 250,
   },
 };
 

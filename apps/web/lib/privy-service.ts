@@ -8,7 +8,18 @@
 // OAuth (Google) ist ein Voll-Redirect zurück auf die Startseite des Logins:
 // dort ist der Root nicht gemountet, der Code in der URL würde liegen bleiben.
 // completeSignIn() mountet ihn und wartet nur auf den Abschluss (kein Modal).
+//
+// Signieren (Trades, Vault) läuft ebenfalls als Methode auf dem Dienst
+// (DESIGN.md Regel 8): Server baut die Transaktion, der Root signiert, der
+// Server sendet — die Seite selbst kennt keine Privy-Hooks.
 export type SignInResult = 'signed-in' | 'cancelled';
+
+export interface SignTransactionInput {
+  /** Wallet-Adresse des Nutzers, die signieren soll */
+  address: string;
+  /** unsignierte Transaktion, base64 (aus /api/perp/tx bzw. /api/tx/memo) */
+  transaction: string;
+}
 
 export interface PrivyRootApi {
   /** Öffnet das Login-Modal; löst auf, wenn der Nutzer angemeldet ist oder abbricht. */
@@ -17,6 +28,10 @@ export interface PrivyRootApi {
   completeSignIn(): Promise<SignInResult>;
   /** Lässt Privy eine bestehende Session still wiederherstellen (Tokens/Cookies). */
   refreshSession(): Promise<boolean>;
+  /** Signiert mit dem angegebenen Wallet auf Devnet; liefert die signierte Transaktion base64. */
+  signTransaction(input: SignTransactionInput): Promise<string>;
+  /** Aktuelles Identity-Token für API-Aufrufe (Header `privy-id-token`), null ohne Login. */
+  identityToken(): Promise<string | null>;
 }
 
 export type RootLoader = () => Promise<PrivyRootApi>;
@@ -33,6 +48,8 @@ export const createPrivyService = (load: RootLoader) => {
     signIn: async (): Promise<SignInResult> => (await api()).signIn(),
     completeSignIn: async (): Promise<SignInResult> => (await api()).completeSignIn(),
     refreshSession: async (): Promise<boolean> => (await api()).refreshSession(),
+    signTransaction: async (input: SignTransactionInput): Promise<string> => (await api()).signTransaction(input),
+    identityToken: async (): Promise<string | null> => (await api()).identityToken(),
   };
 };
 

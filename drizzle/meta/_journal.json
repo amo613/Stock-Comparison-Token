@@ -43,6 +43,13 @@
       "when": 1788394362553,
       "tag": "0005_faucet_sent_at",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1788441676725,
+      "tag": "0006_perp_history",
+      "breakpoints": true
     }
   ]
 }

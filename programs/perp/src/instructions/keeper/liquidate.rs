@@ -137,7 +137,8 @@ pub(crate) fn handler(ctx: Context<Liquidate>) -> Result<()> {
     // Rest-Equity im Collateral-Topf: Penalty (gedeckelt auf Rest), Split Keeper/Insurance, Rest an Trader.
     let equity_pos = add_u64(sub_u64(collateral, covered)?, gain)?;
     let penalty = bps_ceil(notional_ceil(position.size_units, price)?, market.liq_fee_bps)?.min(equity_pos);
-    let keeper_reward = bps_floor(penalty, market.liq_keeper_share_bps)?;
+    // Kapitel 3: Keeper-Anteil mit Floor 1 USDC (Dust-Liquidationen bleiben wirtschaftlich), nie über die Penalty.
+    let keeper_reward = bps_floor(penalty, market.liq_keeper_share_bps)?.max(KEEPER_FLOOR_USD).min(penalty);
     let to_insurance = sub_u64(penalty, keeper_reward)?;
     let payout_trader = sub_u64(equity_pos, penalty)?;
     usdc_from_vault(sinks.source, &ctx.accounts.liquidator_usdc.to_account_info(), sinks.lp_vault, sinks.lp_vault_bump, sinks.token_program, keeper_reward)?;
@@ -147,6 +148,7 @@ pub(crate) fn handler(ctx: Context<Liquidate>) -> Result<()> {
     vault.cum_fees_usd = vault.cum_fees_usd.saturating_add(penalty);
 
     // Aggregate, Reserve, Re-Mark, Konto schließen (Rent → Trader).
+    let size_units = position.size_units;
     if side == SIDE_LONG {
         market.long_units = sub_u64(market.long_units, position.size_units)?;
         market.long_cost_usd = sub_u64(market.long_cost_usd, position.cost_usd)?;
@@ -165,7 +167,9 @@ pub(crate) fn handler(ctx: Context<Liquidate>) -> Result<()> {
         liquidator: ctx.accounts.liquidator.key(),
         market_id: market.market_id,
         side,
+        size_units,
         index_price: price,
+        pnl: to_i64(capped)?,
         equity: to_i64(eq)?,
         penalty,
         keeper_reward,

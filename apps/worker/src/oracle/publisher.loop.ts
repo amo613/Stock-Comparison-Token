@@ -12,6 +12,7 @@ import { env, solanaDevnetRpcUrl } from '@ssc/shared/env';
 import { big, bn, configPda, createPerpProgram, lpVaultPda, marketPda, type PerpProgram } from '@ssc/shared/perp/program';
 import { perpIndexKey, type PerpIndexMessage } from '@ssc/shared/redis';
 import { loadPayer } from '@ssc/shared/solana/payer';
+import { sleep } from '../sleep.ts';
 import type { JobCtx, LoopDef } from '../types.ts';
 import { chunk, planUpdates, type ChainMarket, type PlannedUpdate } from './plan.ts';
 
@@ -42,18 +43,6 @@ interface Pending {
   lastValidBlockHeight: number;
   marketIds: number[];
 }
-
-const sleep = (ms: number, signal: AbortSignal) =>
-  new Promise<void>((resolve) => {
-    if (signal.aborted || ms <= 0) return resolve();
-    const done = () => {
-      clearTimeout(t);
-      signal.removeEventListener('abort', done);
-      resolve();
-    };
-    const t = setTimeout(done, ms);
-    signal.addEventListener('abort', done);
-  });
 
 let marketCache: { at: number; rows: PerpMarketRow[] } | null = null;
 const activeMarkets = async (db: Db) => {

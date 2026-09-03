@@ -608,6 +608,215 @@
       ]
     },
     {
+      "name": "force_settle_position",
+      "discriminator": [
+        186,
+        54,
+        180,
+        26,
+        133,
+        30,
+        216,
+        167
+      ],
+      "accounts": [
+        {
+          "name": "keeper",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "lp_vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  112,
+                  95,
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "market",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  107,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market.market_id",
+                "account": "Market"
+              }
+            ]
+          }
+        },
+        {
+          "name": "position",
+          "writable": true
+        },
+        {
+          "name": "position_owner",
+          "writable": true
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "owner_usdc",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "account",
+                "path": "position_owner"
+              },
+              {
+                "kind": "const",
+                "value": [
+                  6,
+                  221,
+                  246,
+                  225,
+                  215,
+                  101,
+                  161,
+                  147,
+                  217,
+                  203,
+                  225,
+                  70,
+                  206,
+                  235,
+                  121,
+                  172,
+                  28,
+                  180,
+                  133,
+                  237,
+                  95,
+                  91,
+                  55,
+                  145,
+                  58,
+                  140,
+                  245,
+                  133,
+                  126,
+                  255,
+                  0,
+                  169
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "usdc_mint"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                140,
+                151,
+                37,
+                143,
+                78,
+                36,
+                137,
+                241,
+                187,
+                61,
+                16,
+                41,
+                20,
+                142,
+                13,
+                131,
+                11,
+                90,
+                19,
+                153,
+                218,
+                255,
+                16,
+                132,
+                4,
+                142,
+                123,
+                216,
+                219,
+                233,
+                248,
+                89
+              ]
+            }
+          }
+        },
+        {
+          "name": "collateral_vault",
+          "writable": true
+        },
+        {
+          "name": "liquidity_vault",
+          "writable": true
+        },
+        {
+          "name": "insurance_vault",
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "associated_token_program",
+          "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "init_config",
       "discriminator": [
         23,
@@ -854,6 +1063,79 @@
               "name": "LpVaultParams"
             }
           }
+        }
+      ]
+    },
+    {
+      "name": "initiate_settlement",
+      "docs": [
+        "Markt zum Settlement-Preis einfrieren (Kapitel 1 §6.4) — danach nur noch force_settle_position."
+      ],
+      "discriminator": [
+        21,
+        206,
+        83,
+        9,
+        54,
+        135,
+        177,
+        194
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "market",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  107,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market.market_id",
+                "account": "Market"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "settlement_price",
+          "type": "u64"
         }
       ]
     },
@@ -1407,6 +1689,83 @@
       ]
     },
     {
+      "name": "set_leverage_override",
+      "docs": [
+        "Kapitel 3 Regel 9: Earnings-Override (Initial Margin für Opens anheben, befristet; 0/0 = aufheben)."
+      ],
+      "discriminator": [
+        47,
+        235,
+        42,
+        52,
+        20,
+        199,
+        115,
+        110
+      ],
+      "accounts": [
+        {
+          "name": "oracle_authority",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "market",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  107,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market.market_id",
+                "account": "Market"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "initial_margin_bps",
+          "type": "u16"
+        },
+        {
+          "name": "until_ts",
+          "type": "i64"
+        }
+      ]
+    },
+    {
       "name": "set_market_status",
       "discriminator": [
         101,
@@ -1900,6 +2259,19 @@
       ]
     },
     {
+      "name": "LeverageOverrideSet",
+      "discriminator": [
+        60,
+        133,
+        65,
+        226,
+        190,
+        45,
+        146,
+        180
+      ]
+    },
+    {
       "name": "LpDeposited",
       "discriminator": [
         85,
@@ -2040,6 +2412,32 @@
         117,
         101,
         121
+      ]
+    },
+    {
+      "name": "PositionSettled",
+      "discriminator": [
+        75,
+        100,
+        92,
+        189,
+        245,
+        116,
+        252,
+        221
+      ]
+    },
+    {
+      "name": "SettlementInitiated",
+      "discriminator": [
+        135,
+        11,
+        196,
+        45,
+        59,
+        173,
+        173,
+        2
       ]
     }
   ],
@@ -2238,6 +2636,16 @@
       "code": 6038,
       "name": "AccountCountMismatch",
       "msg": "Wrong number of market accounts for the updates"
+    },
+    {
+      "code": 6039,
+      "name": "SkewCapExceeded",
+      "msg": "Net skew cap for this market reached"
+    },
+    {
+      "code": 6040,
+      "name": "NotInSettlement",
+      "msg": "Market is not in settlement"
     }
   ],
   "types": [
@@ -2480,6 +2888,33 @@
           {
             "name": "count",
             "type": "u8"
+          },
+          {
+            "name": "timestamp",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "LeverageOverrideSet",
+      "docs": [
+        "Kapitel 3 Regel 9: Earnings-Override gesetzt (initial_margin_bps 0 = aufgehoben)."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "market_id",
+            "type": "u16"
+          },
+          {
+            "name": "initial_margin_bps",
+            "type": "u16"
+          },
+          {
+            "name": "until_ts",
+            "type": "i64"
           },
           {
             "name": "timestamp",
@@ -2931,11 +3366,31 @@
             "type": "i64"
           },
           {
+            "name": "max_skew_bps",
+            "type": "u16"
+          },
+          {
+            "name": "settlement_price",
+            "type": "u64"
+          },
+          {
+            "name": "settlement_ts",
+            "type": "i64"
+          },
+          {
+            "name": "override_initial_margin_bps",
+            "type": "u16"
+          },
+          {
+            "name": "override_until_ts",
+            "type": "i64"
+          },
+          {
             "name": "_padding",
             "type": {
               "array": [
                 "u8",
-                40
+                12
               ]
             }
           }
@@ -3074,6 +3529,13 @@
           {
             "name": "min_collateral_usd",
             "type": "u64"
+          },
+          {
+            "name": "max_skew_bps",
+            "docs": [
+              "Netto-Skew-Cap relativ zu owned (0 = aus); ≤ max_oi_share_bps"
+            ],
+            "type": "u16"
           }
         ]
       }
@@ -3252,8 +3714,16 @@
             "type": "u8"
           },
           {
+            "name": "size_units",
+            "type": "u64"
+          },
+          {
             "name": "index_price",
             "type": "u64"
+          },
+          {
+            "name": "pnl",
+            "type": "i64"
           },
           {
             "name": "equity",
@@ -3322,6 +3792,66 @@
           {
             "name": "is_increase",
             "type": "bool"
+          },
+          {
+            "name": "timestamp",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PositionSettled",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "trader",
+            "type": "pubkey"
+          },
+          {
+            "name": "market_id",
+            "type": "u16"
+          },
+          {
+            "name": "side",
+            "type": "u8"
+          },
+          {
+            "name": "size_units",
+            "type": "u64"
+          },
+          {
+            "name": "settlement_price",
+            "type": "u64"
+          },
+          {
+            "name": "pnl",
+            "type": "i64"
+          },
+          {
+            "name": "payout",
+            "type": "u64"
+          },
+          {
+            "name": "timestamp",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "SettlementInitiated",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "market_id",
+            "type": "u16"
+          },
+          {
+            "name": "settlement_price",
+            "type": "u64"
           },
           {
             "name": "timestamp",

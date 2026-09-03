@@ -22,6 +22,8 @@ import {
   positionPda,
   symbolBytes,
 } from '../../packages/shared/src/perp/program.ts';
+import { e6ToDecimal } from '../../packages/shared/src/perp/constants.ts';
+import { fillsFromLogs } from '../../packages/shared/src/perp/fills.ts';
 import { FEE_SPLIT, MARKET_PARAMS, VAULT_PARAMS } from '../../packages/shared/src/perp/params.ts';
 import { Harness, big, bn, ceilDiv, floorDiv } from './harness.ts';
 
@@ -39,6 +41,8 @@ interface LpVaultAcc {
 interface MarketAcc {
   status: number;
   session: number;
+  overrideInitialMarginBps: number;
+  overrideUntilTs: N;
   indexPrice: N;
   indexTs: N;
   seq: N;
@@ -77,6 +81,7 @@ let lp1: User;
 let lp2: User;
 let trader: User;
 let trader2: User;
+let trader3: User;
 let keeper: User;
 
 const vaultAcc = () => h.account<LpVaultAcc>('lpVault', lpVaultPda());
@@ -123,6 +128,14 @@ const setStatus = async (status: number) => {
     .accountsStrict({ admin: h.payer.publicKey, config: configPda(), market })
     .instruction();
   return () => h.send([ix], [h.payer]);
+};
+
+const setOverride = async (bps: number, untilTs: number, signer = h.payer) => {
+  const ix = await h.program.methods
+    .setLeverageOverride(bps, bn(untilTs))
+    .accountsStrict({ oracleAuthority: signer.publicKey, config: configPda(), market })
+    .instruction();
+  return () => h.send([ix], [signer]);
 };
 
 const depositLp = async (u: User, amount: bigint, minShares = 0n) => {
@@ -246,6 +259,37 @@ const liquidate = async (k: User, victim: User, side: number) => {
   return () => h.send([ix], [k.keypair]);
 };
 
+const initiateSettlement = async (price: bigint) => {
+  const ix = await h.program.methods
+    .initiateSettlement(bn(price))
+    .accountsStrict({ admin: h.payer.publicKey, config: configPda(), market })
+    .instruction();
+  return () => h.send([ix], [h.payer]);
+};
+
+const forceSettle = async (k: User, victim: User, side: number) => {
+  const ix = await h.program.methods
+    .forceSettlePosition()
+    .accountsStrict({
+      keeper: k.keypair.publicKey,
+      config: configPda(),
+      lpVault: lpVaultPda(),
+      market,
+      position: positionOf(victim, side),
+      positionOwner: victim.keypair.publicKey,
+      usdcMint: h.usdcMint.publicKey,
+      ownerUsdc: victim.usdc,
+      collateralVault: collateralVaultPda(),
+      liquidityVault: liquidityVaultPda(),
+      insuranceVault: insuranceVaultPda(),
+      tokenProgram: TOKEN_PROGRAM_ID,
+      associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+      systemProgram: SystemProgram.programId,
+    })
+    .instruction();
+  return () => h.send([ix], [k.keypair]);
+};
+
 /** Kapitel 1 §5.3 — nach JEDER Instruktion wahr. */
 const assertInvariants = () => {
   const v = vaultAcc();
@@ -268,6 +312,7 @@ beforeAll(() => {
   lp2 = h.user(100_000);
   trader = h.user(10_000);
   trader2 = h.user(10_000);
+  trader3 = h.user(10_000);
   keeper = h.user(100);
 });
 
@@ -345,15 +390,17 @@ describe('perp program (LiteSVM)', () => {
 
   it('LP deposits: first ≥ 100 USDC, shares at NAV, lock from last deposit', async () => {
     h.expectError('DepositTooSmall', await depositLp(lp1, 50n * USD));
-    (await depositLp(lp1, 10_000n * USD))();
-    (await depositLp(lp2, 5_000n * USD))();
+    // 100.000 USDC im Vault: OI-Cap 15 % = 15.000, Netto-Skew 7,5 % = 7.500 — die Insurance startet
+    // bei 0 (< 1 % TVL ⇒ Vorsichtsmodus, Kapitel 3), also gelten 7.500 / 3.750 für alle Opens unten.
+    (await depositLp(lp1, 60_000n * USD))();
+    (await depositLp(lp2, 40_000n * USD))();
     const v = vaultAcc();
-    expect(big(v.ownedLiquidityUsd)).toBe(15_000n * USD);
-    expect(big(v.totalShares)).toBe(15_000n * USD);
+    expect(big(v.ownedLiquidityUsd)).toBe(100_000n * USD);
+    expect(big(v.totalShares)).toBe(100_000n * USD);
     const p1 = h.account<LpPositionAcc>('lpPosition', lpPositionPda(lp1.keypair.publicKey));
-    expect(big(p1.shares)).toBe(10_000n * USD);
+    expect(big(p1.shares)).toBe(60_000n * USD);
     expect(Number(p1.unlockTs)).toBe(h.now() + VAULT_PARAMS.devnet.lockSeconds);
-    expect(h.tokenBalance(lp1.usdc)).toBe(90_000n * USD);
+    expect(h.tokenBalance(lp1.usdc)).toBe(40_000n * USD);
 
     h.expectError('LpLocked', await withdrawLp(lp1, 1_000n * USD));
     h.expectError('NothingToClaim', await claimFees(lp1));
@@ -368,9 +415,26 @@ describe('perp program (LiteSVM)', () => {
     h.expectError('PositionTooLarge', await open(trader, SIDE.LONG, 10n * USD, 1_000n * USD, 321n * USD)); // 3.200 > 2.500
 
     const before = vaultAcc();
-    (await open(trader, SIDE.LONG, 5n * USD, 500n * USD, 321n * USD))();
+    const openLogs = (await open(trader, SIDE.LONG, 5n * USD, 500n * USD, 321n * USD))();
     // notional 1.600 ⇒ impact ⌈1.600/20.000⌉ = 1 bp ⇒ px = ⌈320 × 1,0001⌉ = 320,032
     // cost = ⌈5 × 320,032⌉ = 1.600,16 · fee = ⌈1.600,16 × 8 bp⌉ = 1,280128
+    // Historie (perp_fill) kommt aus dem Event derselben Tx — dieselben Zahlen.
+    expect(fillsFromLogs(openLogs, 'sig-open')).toEqual([
+      {
+        signature: 'sig-open',
+        eventIndex: 0,
+        ts: new Date(h.now() * 1000),
+        marketId: MARKET,
+        owner: trader.keypair.publicKey.toBase58(),
+        side: SIDE.LONG,
+        kind: 'open',
+        sizeUnits: '5.000000',
+        price: '320.032000',
+        feeUsd: '1.280128',
+        pnlUsd: null,
+        payoutUsd: null,
+      },
+    ]);
     const pos = h.account<PositionAcc>('position', positionOf(trader, SIDE.LONG));
     expect(big(pos.sizeUnits)).toBe(5n * USD);
     expect(big(pos.costUsd)).toBe(1_600_160_000n);
@@ -390,6 +454,15 @@ describe('perp program (LiteSVM)', () => {
     const m = marketAcc();
     expect(big(m.longUnits)).toBe(5n * USD);
     expect(big(m.longCostUsd)).toBe(1_600_160_000n);
+
+    // Kapitel 3: Netto-Skew-Cap 3.750 (halbiert im Vorsichtsmodus). Long 1.600 + 2.400 = 4.000 ⇒ abgelehnt,
+    // obwohl OI-Cap (7.500) und Max-Position (2.500) halten.
+    h.expectError('SkewCapExceeded', await open(trader2, SIDE.LONG, 7_500_000n, 800n * USD, 321n * USD));
+    // Kapitel 3: Open-Fee-Floor 0,10 USDC — 0,05 Einheiten (16 $) zahlen 0,10 statt 0,0128.
+    (await open(trader2, SIDE.LONG, 50_000n, 12n * USD, 321n * USD))();
+    const tiny = h.account<PositionAcc>('position', positionOf(trader2, SIDE.LONG));
+    expect(big(tiny.collateralUsd)).toBe(12n * USD - 100_000n);
+    expect(big(tiny.costUsd)).toBe(16_001_600n);
     assertInvariants();
   });
 
@@ -401,7 +474,31 @@ describe('perp program (LiteSVM)', () => {
     (await open(trader, SIDE.LONG, 1n * USD, 100n * USD, 321n * USD))();
     const pos = h.account<PositionAcc>('position', positionOf(trader, SIDE.LONG));
     expect(big(pos.sizeUnits)).toBe(6n * USD);
-    expect(big(marketAcc().longUnits)).toBe(6n * USD);
+    expect(big(marketAcc().longUnits)).toBe(6n * USD + 50_000n); // + trader2s Mini-Long
+    assertInvariants();
+  });
+
+  it('earnings override (Kapitel 3 rule 9): oracle caps opening at 3×, only lowers, clear restores 5×', async () => {
+    const until = h.now() + 3600;
+    h.expectError('NotAuthorized', await setOverride(3333, until, lp1.keypair));
+    h.expectError('InvalidParam', await setOverride(1000, until)); // würde den Hebel über 5× heben
+    h.expectError('InvalidParam', await setOverride(3333, h.now())); // schon abgelaufen
+    (await setOverride(3333, until))();
+    expect(marketAcc().overrideInitialMarginBps).toBe(3333);
+    expect(Number(marketAcc().overrideUntilTs)).toBe(until);
+    // 1 Einheit @ 320,032 mit 80 USDC: RTH (20 % = 64,01) hielte, das Fenster (33,33 % = 106,67) nicht.
+    h.expectError('InsufficientMargin', await open(trader3, SIDE.LONG, 1n * USD, 80n * USD, 321n * USD));
+    (await open(trader3, SIDE.LONG, 1n * USD, 120n * USD, 321n * USD))();
+    // Aufstocken um 1 Einheit mit 16 USDC: Kosten 640,064 ⇒ 3× verlangt 213,33 > Equity ~135,4 ⇒ abgelehnt …
+    h.expectError('InsufficientMargin', await open(trader3, SIDE.LONG, 1n * USD, 16n * USD, 321n * USD));
+    (await setOverride(0, 0))(); // … aufgehoben ⇒ 5× (20 % = 128,01) hält wieder
+    expect(marketAcc().overrideInitialMarginBps).toBe(0);
+    (await open(trader3, SIDE.LONG, 1n * USD, 16n * USD, 321n * USD))();
+    expect(big(h.account<PositionAcc>('position', positionOf(trader3, SIDE.LONG)).sizeUnits)).toBe(2n * USD);
+    // Wieder glatt, damit die Handzahlen der folgenden Schritte gelten (Bestandspositionen unangetastet, E2).
+    (await close(trader3, SIDE.LONG, 0n, 0n))();
+    expect(h.exists(positionOf(trader3, SIDE.LONG))).toBe(false);
+    expect(big(marketAcc().longUnits)).toBe(6n * USD + 50_000n);
     assertInvariants();
   });
 
@@ -415,19 +512,22 @@ describe('perp program (LiteSVM)', () => {
 
     // Long-Close drückt den Preis: 6 Einheiten ⇒ notional 2.010 ⇒ 1 bp ⇒ px = ⌊335 × 0,9999⌋ = 334,9665
     h.expectError('PriceLimitExceeded', await close(trader, SIDE.LONG, 0n, 335n * USD));
-    (await close(trader, SIDE.LONG, 0n, 0n))();
+    const closeLogs = (await close(trader, SIDE.LONG, 0n, 0n))();
     const px = 334_966_500n;
     const notional = 6n * px; // exakt, keine Rundung bei ganzen Einheiten
     const pnl = notional - cost;
     const fee = ceilDiv(notional * 8n, 10_000n);
     expect(pnl).toBeGreaterThan(0n);
     expect(h.tokenBalance(trader.usdc) - traderBefore).toBe(coll - fee + pnl);
+    const [closeFill] = fillsFromLogs(closeLogs, 'sig-close');
+    expect(closeFill).toMatchObject({ kind: 'close', sizeUnits: '6.000000', price: e6ToDecimal(px), pnlUsd: e6ToDecimal(pnl), feeUsd: e6ToDecimal(fee), payoutUsd: e6ToDecimal(coll - fee + pnl) });
     expect(big(vaultAcc().ownedLiquidityUsd)).toBe(ownedBefore - pnl);
     expect(h.exists(positionOf(trader, SIDE.LONG))).toBe(false);
+    // Übrig bleibt trader2s Mini-Long (0,05 Einheiten, Collateral 11,90 ⇒ Reserve 35,70; PnL @335 = 16,75 − 16,0016)
     const m = marketAcc();
-    expect(big(m.longUnits)).toBe(0n);
-    expect(big(m.lockedUsd)).toBe(0n);
-    expect(big(m.markedPnl)).toBe(0n);
+    expect(big(m.longUnits)).toBe(50_000n);
+    expect(big(m.lockedUsd)).toBe(35_700_000n);
+    expect(big(m.markedPnl)).toBe(16_750_000n - 16_001_600n);
     assertInvariants();
   });
 
@@ -446,11 +546,13 @@ describe('perp program (LiteSVM)', () => {
 
     const feePoolBefore = big(vaultAcc().feePoolUsd);
     const traderBefore = h.tokenBalance(trader.usdc);
-    const ownedAtAccrual = big(vaultAcc().ownedLiquidityUsd); // Auslastung zum Publish-Zeitpunkt
+    // Auslastung zum Publish-Zeitpunkt: Σ Reserven (Short + trader2s Mini-Long) / owned
+    const ownedAtAccrual = big(vaultAcc().ownedLiquidityUsd);
+    const lockedAtAccrual = big(vaultAcc().totalLockedUsd);
     (await close(trader, SIDE.SHORT, 2n * USD, 400n * USD))();
     const pos1 = h.account<PositionAcc>('position', positionOf(trader, SIDE.SHORT));
     // Borrow: u = ⌊locked × 10⁴ / owned⌋ bp, Δindex = 301 s × 200 cbps × u × 1e12 / 3,6e13, Fee ⌈cost × Δ / 1e12⌉
-    const u = (big(pos0.lockedUsd) * 10_000n) / ownedAtAccrual;
+    const u = (lockedAtAccrual * 10_000n) / ownedAtAccrual;
     const dIndex = (301n * 200n * u * 1_000_000_000_000n) / 36_000_000_000_000n;
     const borrow = ceilDiv(big(pos0.costUsd) * dIndex, 1_000_000_000_000n);
     expect(borrow).toBeGreaterThan(0n);
@@ -511,12 +613,15 @@ describe('perp program (LiteSVM)', () => {
     const insuranceBefore = big(vaultAcc().insuranceUsd);
     const ownedBefore = big(vaultAcc().ownedLiquidityUsd);
     const solBefore = h.svm.getBalance(trader.keypair.publicKey.toBase58() as never) ?? 0n;
-    (await liquidate(keeper, trader, SIDE.SHORT))();
+    const liqLogs = (await liquidate(keeper, trader, SIDE.SHORT))();
 
     // Borrow-Fee seit dem letzten Touch geht vor der Liquidation vom Collateral ab (klein, > 0)
     const penalty = ceilDiv(notional * 100n, 10_000n); // 1 % vom Notional
     const keeperReward = floorDiv(penalty * 3000n, 10_000n);
     expect(h.tokenBalance(keeper.usdc) - keeperBefore).toBe(keeperReward);
+    const [liqFill] = fillsFromLogs(liqLogs, 'sig-liq');
+    expect(liqFill).toMatchObject({ kind: 'liquidate', side: SIDE.SHORT, sizeUnits: '3.000000', price: '440.000000', feeUsd: e6ToDecimal(penalty), pnlUsd: e6ToDecimal(pnl) });
+    expect(liqFill!.owner).toBe(trader.keypair.publicKey.toBase58());
     const payout = h.tokenBalance(trader.usdc) - traderBefore;
     const equityUpper = coll + pnl - penalty;
     expect(payout).toBeGreaterThan(0n);
@@ -569,7 +674,7 @@ describe('perp program (LiteSVM)', () => {
 
     const v = vaultAcc();
     const nav = big(v.ownedLiquidityUsd) - big(v.tradersPnlCache);
-    const shares = 10_000n * USD;
+    const shares = 60_000n * USD;
     const gross = floorDiv(shares * nav, big(v.totalShares));
     const fee = ceilDiv(gross * 10n, 10_000n);
     h.expectError('PayoutBelowMinimum', await withdrawLp(lp1, shares, gross));
@@ -577,10 +682,40 @@ describe('perp program (LiteSVM)', () => {
     (await withdrawLp(lp1, shares, gross - fee))();
     expect(h.tokenBalance(lp1.usdc) - before).toBe(gross - fee);
     expect(big(vaultAcc().ownedLiquidityUsd)).toBe(big(v.ownedLiquidityUsd) - (gross - fee));
-    expect(big(vaultAcc().totalShares)).toBe(5_000n * USD);
+    expect(big(vaultAcc().totalShares)).toBe(40_000n * USD);
     expect(h.exists(lpPositionPda(lp1.keypair.publicKey))).toBe(true);
     expect(big(h.account<LpPositionAcc>('lpPosition', lpPositionPda(lp1.keypair.publicKey)).shares)).toBe(0n);
-    h.expectError('InsufficientShares', await withdrawLp(lp2, 5_001n * USD));
+    h.expectError('InsufficientShares', await withdrawLp(lp2, 40_001n * USD));
+    assertInvariants();
+  });
+
+  it('settlement (§6.4): admin freezes at a price, trading stops, positions are force-settled without fee or impact', async () => {
+    const pos = h.account<PositionAcc>('position', positionOf(trader2, SIDE.LONG));
+    (await initiateSettlement(500n * USD))();
+    expect(marketAcc().status).toBe(MARKET_STATUS.SETTLEMENT);
+    h.expectError('MarketNotActive', await open(trader, SIDE.LONG, 1n * USD, 100n * USD, 600n * USD));
+    h.expectError('MarketNotActive', await close(trader2, SIDE.LONG, 0n, 0n));
+    h.expectError('MarketInSettlement', await setStatus(MARKET_STATUS.ACTIVE));
+    h.expectError('MarketInSettlement', await initiateSettlement(510n * USD));
+
+    const before = h.tokenBalance(trader2.usdc);
+    const ownedBefore = big(vaultAcc().ownedLiquidityUsd);
+    const settleLogs = (await forceSettle(keeper, trader2, SIDE.LONG))();
+    // 0,05 × 500 = 25 gegen Kosten 16,0016 ⇒ +8,9984 (unter der Reserve): kein Impact, keine Fee
+    const gain = 25n * USD - big(pos.costUsd);
+    expect(h.tokenBalance(trader2.usdc) - before).toBe(big(pos.collateralUsd) + gain);
+    expect(fillsFromLogs(settleLogs, 'sig-settle')[0]).toMatchObject({
+      kind: 'settle',
+      sizeUnits: '0.050000',
+      price: '500.000000',
+      feeUsd: '0.000000',
+      pnlUsd: e6ToDecimal(gain),
+      payoutUsd: e6ToDecimal(big(pos.collateralUsd) + gain),
+    });
+    expect(big(vaultAcc().ownedLiquidityUsd)).toBe(ownedBefore - gain);
+    expect(h.exists(positionOf(trader2, SIDE.LONG))).toBe(false);
+    expect(big(marketAcc().longUnits)).toBe(0n);
+    expect(big(marketAcc().lockedUsd)).toBe(0n);
     assertInvariants();
   });
 });
