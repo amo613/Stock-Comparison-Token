@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { safeNextPath, signInHref } from './redirect.ts';
+import { isOAuthReturn, safeNextPath, signInHref, withoutOAuthParams } from './redirect.ts';
 
 describe('safeNextPath', () => {
   it('erlaubt nur relative App-Pfade und behält Query + Hash', () => {
@@ -21,6 +21,23 @@ describe('safeNextPath', () => {
     expect(safeNextPath('asset/TSLA')).toBeNull();
     expect(safeNextPath('')).toBeNull();
     expect(safeNextPath(undefined)).toBeNull();
+  });
+});
+
+describe('OAuth-Rücksprung', () => {
+  it('erkennt Privys Google-Redirect nur mit Code UND State', () => {
+    expect(isOAuthReturn('?privy_oauth_code=abc&privy_oauth_state=xyz&privy_oauth_provider=google')).toBe(true);
+    expect(isOAuthReturn('?privy_oauth_code=abc')).toBe(false);
+    expect(isOAuthReturn('?tab=1')).toBe(false);
+    expect(isOAuthReturn('')).toBe(false);
+  });
+
+  it('entfernt genau die OAuth-Parameter und behält den Rest der URL', () => {
+    expect(
+      withoutOAuthParams('http://localhost:3002/asset/TSLA?privy_oauth_code=a&tab=1&privy_oauth_state=b&privy_oauth_provider=google#panel'),
+    ).toBe('/asset/TSLA?tab=1#panel');
+    expect(withoutOAuthParams('http://localhost:3002/?privy_oauth_code=a&privy_oauth_state=b')).toBe('/');
+    expect(withoutOAuthParams('http://localhost:3002/methodology')).toBe('/methodology');
   });
 });
 

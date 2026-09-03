@@ -121,11 +121,32 @@ kein Zwangs-Deleverage; E3: **Privy ersetzt Clerk** — Login + embedded
 Solana-Wallet in einem Provider, Private Key nur im Privy-Export-Modal, Server
 prüft `privy-id-token` mit jose+JWKS, Wallet-Schritt wird ZUERST gebaut und
 getestet — Kapitel 4 B.1/B.3). Marktlage/Begründungen: `PERPS-RESEARCH.md`.
-Vorlauf (bis 27.09.) baut NUR Off-Chain (Index-Engine, Kanal, API,
-Methodik, Wallet-Anbindung, Wegwerf-Spikes); **das Anchor-Programm-Repo
-startet frisch am 28.09.** (Colosseum wertet Hackathon-Arbeit). Kontrakte:
+**Armins Entscheidung 02.09.2026 (endgültig, NICHT mehr nachfragen): das
+Anchor-Programm startet sofort im Monorepo (`programs/perp`)**, es wird
+durchgehend gebaut (Durchgang 1 Off-Chain-Fundament: Devnet-Banner, eigener
+Test-USDC-Mint + Faucet 10k/Klick, einmalig 0,25 SOL je Wallet, Signier-
+Roundtrip; Durchgang 2 Programm + Publisher; Durchgang 3 Handeln). Kein
+Server-Fee-Payer (E4). Jeder Durchgang hinterlässt Tests (E6). Kontrakte:
 `shared/redis.ts` (perpChannel/PerpIndexMessage/PERP_QUALITY),
 `shared/db/schema.ts` (perp_market, perp_index_point).
+
+**Stand 02.09.2026 — Durchgang 1 + 2 gebaut:** Programm `programs/perp`
+(Anchor 1.1.2 + Agave 3.1.10 via avm, Program ID
+`AnAtru5XHKkauLQj2zgFxX9X26UK8wgFtj3eX1g7DQR1`, 16 Instruktionen, Settlement
+folgt in Durchgang 3). **`DEPLOY.md` ist das Runbook** (Build, LiteSVM-Tests,
+resumable Deploy, Bootstrap). Regeln, die teuer waren: unter `programs/` liegt
+NUR `perp/` (Anchor hält jedes Verzeichnis dort für ein Programm ⇒ Tests in
+`tests/perp/`, `npm run test:program`); IDL/Typen nach jedem Build mit
+`npm run perp:sync-idl` nach `packages/shared/src/perp/` (einzige Client-Quelle:
+`perp/program.ts` PDAs/Enums/`createPerpProgram`, `perp/params.ts` Kapitel-3-
+Parameter, `perp/session.ts`); Anchor 1.x-API: `Context<'info, T>`,
+`CpiContext::new(pubkey, …)`, Glob-Re-Exports Pflicht, Ix mit vielen `init`-
+Token-Accounts boxen. Publisher = LoopDef `apps/worker/src/oracle/`
+(Planung rein in `plan.ts`: Band-Treppe 90 %, seq = Chain+1, Heartbeat 30 s nur
+in Handelssessions, nie alte Engine-Daten; Send skipPreflight/maxRetries 0 +
+Status-Polling). Bootstrap `scripts/perp-bootstrap.ts [--activate]`, Smoke
+`scripts/run-publisher-once.ts`, Faucet-Ops `scripts/run-faucet-once.ts`.
+Bestätigungen IMMER per Polling (`shared/solana/confirm.ts`), nie `.rpc()`.
 
 ## Umgebung
 
@@ -138,3 +159,9 @@ startet frisch am 28.09.** (Colosseum wertet Hackathon-Arbeit). Kontrakte:
 - Produktion läuft auf Railway (worker, ws-fanout, web, Redis) aus
   `amo613/Stock-Comparison-Token` main; lokale Worker NICHT parallel starten
   (Jupiter-Org-Limit ⇒ 429).
+- **Kein `next build` / `npm run check`, solange Armins Dev-Server dieses Repos
+  läuft** (meist Port 3002; 3000/3001 gehören anderen Projekten). Beide teilen
+  sich `apps/web/.next` — der Build zerschießt dem Dev-Server die Chunks
+  („Cannot find module './vendor-chunks/…'", Seite ohne CSS). VOR JEDEM Build
+  prüfen: `lsof -nP -iTCP -sTCP:LISTEN | grep node` + cwd des Prozesses. Zweimal
+  passiert (02.09.2026).

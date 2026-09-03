@@ -29,6 +29,13 @@
       "when": 1788293787653,
       "tag": "0003_perp_timescale",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1788371792534,
+      "tag": "0004_faucet",
+      "breakpoints": true
     }
   ]
 }

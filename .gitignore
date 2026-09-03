@@ -8,3 +8,8 @@ coverage/
 .DS_Store
 scripts/measure/.cache/
 *.tsbuildinfo
+
+# Anchor/Cargo build output (Programm-Keypair liegt zusätzlich in ~/.config/solana/perp-devnet-keypair.json)
+target/
+.anchor/
+test-ledger/

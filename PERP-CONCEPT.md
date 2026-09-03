@@ -11,7 +11,7 @@ hoch (Account-Bytes, Formeln, Edge-Case-Matrix) — das ist der A-Z-Plan.
 
 | # | Entscheidung |
 |---|---|
-| P1 | Colosseum-Hackathon 28.09.–02.11.2026; Perp-Programm-Repo startet frisch am 28.09. (Vorlauf baut nur Off-Chain: Oracle-Publisher, Terminal-Erweiterung, Wegwerf-Spike) |
+| P1 | Colosseum-Hackathon 28.09.–02.11.2026. **Geändert 02.09.2026 (Armin, endgültig, nicht mehr nachfragen): Das Anchor-Programm startet SOFORT im Monorepo (`programs/perp`)** — Colosseum ist ein Startup-Wettbewerb, vorbestehende Arbeit ist üblich. Es wird durchgehend gebaut (Durchgang 1 Off-Chain-Fundament → Durchgang 2 Programm + Publisher → Durchgang 3 Handeln), nicht wochenweise. |
 | P2 | **Anchor v1** (Quasar verworfen: kein Release, kein Audit — PERPS-RESEARCH Nachtrag) |
 | P3 | **Peer-to-Pool**: ein globaler USDC-LP-Vault ist Gegenseite (JLP-Modell), kein Orderbuch, cash-settled |
 | P4 | Drei Markttypen: **M1** Index-Perps auf Underlyings (Aktien + Gold/Silber), **M2** Konvergenz-Märkte auf die Abweichung Wrapper↔fair (Welt-Unikat), **M3** Pre-IPO (SPCX, ANTHROPIC; Composite-Index) |
@@ -28,7 +28,7 @@ hoch (Account-Bytes, Formeln, Edge-Case-Matrix) — das ist der A-Z-Plan.
 | K2 | **Oracle-State liegt IM Market-Account** (Kapitel-1-Design); das separate `ssc-oracle`-Programm aus Kapitel 2 ist v2 (sobald der Index extern konsumiert wird). Die HÄRTUNGSREGELN aus Kapitel 2 (seq strikt +1, Sprung-Quarantäne über 3 konsistente Updates, Drift-Circuit-Breaker→Auto-Halt, Publish-Band, getrennte `publish_time`/`updated_at`, Phasen-Matrix, `publishers[3]`-Reserve) wandern 1:1 in die `publish_index`-Instruction | Ein Account weniger je Trade, Publish atomisch mit Borrow-Accrual/PnL-Mark; Härtung bleibt vollständig erhalten |
 | K3 | **Insurance-Fund: JA** (Kapitel 3): eigenes PDA-Konto, Ziel 5 % TVL, gespeist aus 30 % Trading-Fees + 70 % Liquidations-Fees; Fee-Verteilung 50 % LP / 30 % Insurance / 20 % Treasury; Bad-Debt-Wasserfall: Positions-Margin → Insurance → Vault-NAV → Global-Settlement (Haircut NUR auf unrealisierte Gewinne, Prinzipal unantastbar). Kapitel 1 erhält dafür +1 Token-Account und das Fee-Routing | Ohne Fund bezahlt der LP jede Lücke direkt — schlechteres LP-Produkt |
 | K4 | **Profit-Cap +300 % der Margin; Reserve (locked) = 3× Margin (M2: 2×)** — ersetzt die 100 %-Notional-Basis aus Kapitel 1; Utilization rechnet auf Reserven | Kapital-effizienter und die Max-Verbindlichkeit je Position bleibt exakt bekannt (JELLY-Lektion) |
-| K5 | **LP-Withdraw: Request→Claim mit 24 h Delay** (Kapitel 3) statt 300 s; Claim-Gate (U ≤ 85 %, kein Markt > 1 h frozen), FCFS, NAV zum Claim | Deckt NAV-Sniping UND LP-Run in einem Mechanismus |
+| K5 | ~~LP-Withdraw: Request→Claim mit 24 h Delay~~ **Ersetzt durch E9 (02.09.2026):** 7-Tage-Sperre ab letzter Einzahlung, danach sofort abhebbar bis zum freien Kapital; Gate (U ≤ 85 %, kein Markt > 1 h frozen) bleibt | Sperre deckt Sniping, Gate deckt den Run — ohne zweite Wartefrist |
 | K6 | **M2-Index-Pipeline kombiniert**: exec-Mid aus Buy+Sell-10k-Quotes (nie Mid) → Median über 3 Quote-Runden → EWMA 10 min → Clamp 250 bp/Update → Hard-Band ±2.500 bp; Quote-Ausfall: halten → conf aufweiten → Auto-Halt nach 300 s | Manipulationskosten ∝ echter Tiefe beider Seiten; JELLY/POPCAT-Vektor unwirtschaftlich |
 | K7 | **M1-Index ist Total-Return-bereinigt**: `adjustment_factor_e6` je Markt deckt Splits UND ordentliche Dividenden (Pyth ist nachweislich NICHT splitbereinigt); `PAUSED_CA`-Fenster um Ex-Tage | Sonst planbare Ex-Tag-Arbitrage gegen den Vault; CF-Benchmarks-TR + unser Multiplikator sind die Blaupausen |
 
@@ -39,9 +39,23 @@ hoch (Account-Bytes, Formeln, Edge-Case-Matrix) — das ist der A-Z-Plan.
 | E1 | **M1 am Wochenende?** | **M1 = 24/5**: Mo–Fr rund um die Uhr offen (nachts echte Pyth-Overnight-Preise — gemessen), **Sa/So hart zu** (kein Trade, auch kein Reduce-only: Schließen gegen den eingefrorenen Freitagskurs wäre eine Gratis-Option gegen den LP-Vault — z. B. Wochenend-News ⇒ alle shorten zum alten Preis ⇒ Vault zahlt am Montag jeden). **M2/M3 sind echt 24/7**, weil die Wrapper auf Solana durchgehend handeln und ihr Index sich damit bewegt. Kein Trade je ohne frischen Preis (Stale-Gate); M2 nur Ampel-liquide Wrapper. |
 | E2 | **Bestehende 5x-Positionen vor Börsenschluss?** | **Positionen laufen über Nacht UND übers Wochenende unangetastet weiter** (nur Eröffnungs-Cap 5x/2x, kein Zwangs-Deleverage). Schließen ist jederzeit möglich, solange ein frischer Preis existiert (also 24/5); am Wochenende nicht (kein Preis). Schutz: Maintenance-Puffer + Earnings-Override 3x + Insurance-Fund + UI-Warnung „Position läuft ins Wochenende bei 5x — Gap-Risiko". **Stop-Loss/Take-Profit-Orders (Keeper-ausgeführt, 24/5) = v1.1 direkt nach dem Hackathon** — Armins „Auto-Verkaufen"-Wunsch, sauber als Order statt als Zwangs-Crank. |
 | E3 | **Login & Wallet-Anbindung?** (02.09.2026) | **Privy ersetzt Clerk komplett.** Login per E-Mail-OTP, Google oder externem Solana-Wallet über das (gebrandete) Privy-Modal; wer kein Wallet hat, bekommt automatisch ein **embedded Solana-Wallet**. Der Private Key ist für den Nutzer einsehbar, aber NUR im Privy-Export-Fenster auf fremder Origin — die App sieht ihn nie (kein DOM, kein Netz). Traden = angemeldet sein. Reihenfolge: **Wallet-Anbindung zuerst bauen und testen, danach der restliche Fahrplan.** Details Kapitel 4 B.1/B.3. |
+| E4 | **Fees auf Devnet — Server als Fee-Payer?** (02.09.2026) | **Nein.** Kein Co-Signing durch den Server (könnte größer werden als gedacht, und bei einer Mainnet-Migration wären wir weiter Payer). Stattdessen bekommt jedes Wallet **einmalig 0,25 SOL** vom Payer-Key (beim ersten Faucet-Klick bzw. Login/Verknüpfen), nachvollziehbar in einer Faucet-Tabelle. Der Nutzer zahlt seine Fees selbst. |
+| E5 | **Test-USDC: eigener Mint oder Circle-Devnet-USDC?** (02.09.2026, schließt offene Frage 3 in Kapitel 4) | **Eigener Mint, zwingend.** Circles Devnet-Faucet gibt nur alle paar Stunden 20 USD — untauglich für Demo und Judges. Mint-Authority beim Worker-Key; Faucet-Knopf („Get test USDC") auf `/account` und im Trade-Panel, 10.000 USDC je Klick, Rate-Limit je Wallet + IP. |
+| E7 | **LP-Beteiligung: Token oder Konto?** (02.09.2026) | **Ein Vault für alle Märkte (P3 bleibt). LP-Position = Programm-Konto (PDA je Wallet), KEIN SPL-Mint** — nicht übertragbar, kein Zweitmarkt, kein NAV-Sniping über Token-Handel. Ersetzt die LP-Mint-Entscheidung in Kapitel 1 (§ LpVault). Anteile intern als Zahl im Konto (`shares`), Anteilspreis = NAV / Anteile; Einzahlung kauft Anteile zum aktuellen Preis. Armin: „als Token wäre scheiße". |
+| E8 | **Wie verdienen LPs sichtbar?** (02.09.2026) | **Zwei getrennte Ströme (GMX-Muster):** (a) Der LP-Anteil der Gebühren (50 % nach K3) geht in einen eigenen **Fee-Topf** und wird per **Akkumulator je Anteil** verteilt (Zähler „Fees je Anteil"; Anspruch = Anteile × (Zähler − Checkpoint); bei jeder Ein-/Auszahlung erst festschreiben, dann Anteile ändern) — **jederzeit abholbar, auch während der Sperre**, unabhängig von der Vault-Auslastung, weil der Fee-Topf nie Reserve für Trader ist. (b) Trader-PnL steckt im Anteilspreis, realisiert erst beim Abheben. **Keine Frühzeichner-Kurve** (gleiches Risiko je USDC ⇒ gleicher Ertrag je USDC). UI: drei Zahlen ehrlich — Einlage, aktueller Wert, abholbare Fees — plus 7-Tage-Rendite mit Vorzeichen; auf der Vault-Seite, im Profil (Portfolio neben den Positionen) und als kompakte Vault-Zeile im Trade-Panel der Asset-Seite. |
+| E9 | **Sperrfrist LP-Kapital** (02.09.2026, ersetzt K5 und offene Frage 7) | **7 Tage Sperre ab der letzten Einzahlung** (Nachzahlung startet die Frist neu, HLP-Muster), danach **sofort abhebbar bis zum freien Kapital** (Auslastung ≤ 85 %, kein Markt > 1 h frozen). **Keine 24-h-Anmeldung** — die Sperre verhindert Sniping, das Gate verhindert den Run. Sperre gilt NUR für Vault-Einlagen, nie für Trader-Positionen. Parameter je Deployment: Devnet 5 min. Fees bleiben immer abholbar. |
+| E6 | **Arbeitsweise Vorlauf** (02.09.2026) | Jeder Durchgang hinterlässt Tests, die seine Ergebnisse prüfen (Faucet, SOL-Grant, Signier-Roundtrip), damit der nächste Durchgang ohne manuellen Zwischenschritt starten kann. Manuelle Checkpoints mit Armins Wallet: nach der ersten signierten Devnet-Transaktion, nach dem ersten Trade, vor der Abgabe. Privy-Konfiguration muss im Code auf Devnet stehen (`config.solana.rpcs['solana:devnet']` + `chain`-Parameter beim Signieren; Referenz: web3-equity-platform). |
 
 Alles Weitere: vier Kapitel unten, je mit „Entscheidungen"-Protokoll und
 „Offene Fragen" am Kapitelende.
+
+### Umsetzungsstand (02.09.2026, Durchgang 1 + 2)
+
+- **Programm `programs/perp` gebaut** (Anchor 1.1.2/Agave 3.1.10, Program ID `AnAtru5XHKkauLQj2zgFxX9X26UK8wgFtj3eX1g7DQR1`): Admin (init_config, init_lp_vault, create_market, update_market_params, set_market_status, update_config, accept_admin), Oracle (publish_index als Batch mit seq/Band/Skew/Drift-Halt), LP (deposit_lp, withdraw_lp, claim_lp_fees nach E7–E9), Trader (open/close_position, add/remove_collateral), Keeper (liquidate permissionless mit Bad-Debt-Wasserfall). **Settlement (`initiate_settlement`, `force_settle_position`) und `WithdrawRequest` (1.5) entfallen bzw. folgen in Durchgang 3** — K5 ist durch E9 ersetzt, 1.5 ist gestrichen.
+- **Abweichungen gegenüber Kapitel 1, bewusst:** Borrow-Rate on-chain linear in der Auslastung (200 cbps/h bei 100 % = Kink-Endpunkt; Kink-Modell = Upgrade-Pfad), Reserve = ⌈Collateral × reserve_bps⌉ bei jeder Collateral-Änderung neu (K4), Withdraw-Fee 10 bp bleibt als `owned` im Vault (K1), Liquidation zum Index ohne Impact.
+- **Tests:** LiteSVM-Suite `tests/perp/perp.test.ts` (Bootstrap → Gates → LP → Trades → Liquidation → Bad Debt → Withdraw, Invarianten §5.3 nach jedem Schritt) + Rust-Unit-Tests; `npm run check` enthält sie. Runbook: `DEPLOY.md`.
+- **Publisher:** `apps/worker/src/oracle/` (LoopDef, Kapitel 2 §2 — Tick 10 s, Batch ≤ 12, Gap-Staging 90 % des Bands, Heartbeat 30 s nur in Handelssessions, skipPreflight + Status-Polling, Chain = einzige seq-Wahrheit). Env-Namen abweichend von Kapitel 2 §5: `SOLANA_DEVNET_RPC_URL`, `SOLANA_PAYER_SECRET_KEY` (ein Devnet-Key für Admin/Oracle/Faucet — vor Mainnet trennen).
+- **Login-Stand (03.09.2026):** Google/Email über das Privy-Modal, OAuth-Rücksprung wird vom Sign-in-Button abgeschlossen. Wallet-Login (Phantom/Solflare) läuft über Privys Modal; nach einem gescheiterten Versuch trennt die Brücke die externen Wallets, damit der nächste Klick das in Phantom aktive Konto verbindet. **Bekannte Einschränkung:** ein Kontowechsel in Phantom, während das Privy-Modal offen ist, greift nicht live — Modal schließen, erneut klicken. **Geplant, bewusst NICHT jetzt (Armin, 03.09.2026): Wallet-Login später als eigener Pfad umsetzen** — Privy headless (`useConnectWallet` + `useLoginWithSiws`: Nachricht für das tatsächlich verbundene Konto, Reaktion auf Phantoms `accountChanged`/Wallet-Standard `change` mit Reconnect und neuer Signatur), eigener „Connect wallet"-Knopf neben „Sign in", Privy-Modal nur noch für Email/Google. Erst nach dem Kern von Durchgang 3.
 
 ---
 
@@ -102,34 +116,53 @@ Alle Accounts: Anchor-Diskriminator **8 Bytes**. Seeds als Konstanten in `consta
 
 ### 1.2 `LpVault` — PDA `[b"lp_vault"]`
 
-Ein globaler Vault für alle Märkte (Produktentscheidung, JLP-Modell). LP-Anteile als **eigener SPL-Mint** (6 Decimals, Mint-Authority = LpVault-PDA) — wallet-sichtbar, composable, Standard-Share-Mathematik. Drei Token-Accounts (Owner = LpVault-PDA):
+Ein globaler Vault für alle Märkte (Produktentscheidung, JLP-Modell). ~~LP-Anteile als eigener SPL-Mint~~ **Geändert durch E7/E8/E9 (02.09.2026): LP-Anteile leben als `shares` in einem Programm-Konto je Wallet (`LpPosition`-PDA, unten), kein SPL-Mint, kein Escrow, kein Withdraw-Request; Fee-Anteil der LPs in eigenem Fee-Topf mit Akkumulator je Anteil (jederzeit abholbar), Trader-PnL im Anteilspreis; Sperre ab letzter Einzahlung, danach sofort abhebbar bis zum freien Kapital.** Die Share-Mathematik (NAV / Anteile) bleibt unverändert. Vier Token-Accounts (Owner = LpVault-PDA):
 
 - `[b"vault_liquidity"]` — LP-Kapital + realisierte Erträge (die „Gegenseite")
 - `[b"vault_collateral"]` — Summe allen Positions-Collaterals (strikt getrennt, Invariante I2 unten)
-- `[b"lp_escrow"]` — LP-Tokens wartender Withdraw-Requests
-- `[b"lp_mint"]` — der LP-Share-Mint
+- `[b"vault_insurance"]` — Versicherungsfonds (K3)
+- `[b"vault_fees"]` — abholbare LP-Fees (E8)
+
+Stand der Implementierung (`programs/perp/src/state.rs`):
 
 | Feld | Typ | Bytes | Kommentar |
 |---|---|---|---|
-| `lp_mint` | `Pubkey` | 32 | |
 | `liquidity_vault` | `Pubkey` | 32 | Adresse gepinnt für constraints |
 | `collateral_vault` | `Pubkey` | 32 | |
-| `lp_escrow` | `Pubkey` | 32 | |
+| `insurance_vault` | `Pubkey` | 32 | |
+| `fee_vault` | `Pubkey` | 32 | |
 | `owned_liquidity_usd` | `u64` | 8 | **Buchwert** des LP-Kapitals (nicht Token-Balance! → Donation-/Inflation-Attacke wirkungslos, Spenden sind einfach totes Guthaben) |
-| `total_locked_usd` | `u64` | 8 | Σ reservierte Max-Payouts aller offenen Positionen |
+| `total_locked_usd` | `u64` | 8 | Σ reservierte Max-Payouts aller offenen Positionen (K4) |
 | `traders_pnl_cache` | `i128` | 16 | Σ `market.marked_pnl` — unrealisierter Trader-PnL, gepflegt von publish/open/close/liquidate (§4.7) |
-| `pending_withdraw_shares` | `u64` | 8 | Escrow-Bestand (Info/Abstimmung) |
-| `withdraw_delay_sec` | `u32` | 4 | Vorschlag 300 s — tötet NAV-Sniping (§4.7) |
-| `deposit_fee_bps` | `u16` | 2 | Vorschlag 10 |
-| `withdraw_fee_bps` | `u16` | 2 | Vorschlag 20; beide Fees bleiben zu 100 % im Vault (Alt-LP-Schutz) |
-| `max_utilization_bps` | `u16` | 2 | Vorschlag 8000: `total_locked ≤ owned × 0.8` |
-| `min_deposit_usd` | `u64` | 8 | Vorschlag 10_000_000 (10 USDC); Erst-Deposit min. 100 USDC (Guard in Ix) |
+| `total_shares` | `u64` | 8 | Σ `LpPosition.shares` (E7) |
+| `fee_pool_usd` | `u64` | 8 | Buchwert im `vault_fees` (E8) |
+| `acc_fee_per_share` | `u128` | 16 | Akkumulator „Fees je Anteil" × 1e12, nie dekrementiert (E8) |
+| `insurance_usd` | `u64` | 8 | Buchwert im `vault_insurance` (K3) |
+| `lock_seconds` | `u32` | 4 | Sperre ab letzter Einzahlung (E9): Devnet 300, Mainnet 7 d |
+| `max_utilization_open_bps` | `u16` | 2 | Opens nur bis Σ Reserven/TVL ≤ 70 % (Kapitel 3) |
+| `max_utilization_withdraw_bps` | `u16` | 2 | Abheben nur, wenn danach ≤ 85 % (E9) |
+| `min_deposit_usd` | `u64` | 8 | 10 USDC; Erst-Deposit min. 100 USDC (Guard in Ix) |
 | `cum_fees_usd` | `u64` | 8 | Info: lebenszeitliche Fee-Einnahmen (saturating) |
 | `cum_borrow_fees_usd` | `u64` | 8 | Info |
 | `bump` | `u8` | 1 | |
-| `_padding` | `[u8;61]` | 61 | |
+| `_padding` | `[u8;39]` | 39 | |
 
-`LEN = 8 + 203 + 61 = 272`
+`LEN = 8 + 225 + 39 = 272`. Keine Deposit-Fee; Withdraw-Fee 10 bp bleibt als `owned` im Vault (K1).
+
+#### `LpPosition` — PDA `[b"lp_position", owner.key()]` (E7)
+
+| Feld | Typ | Bytes | Kommentar |
+|---|---|---|---|
+| `owner` | `Pubkey` | 32 | |
+| `shares` | `u64` | 8 | Anteile (kein Token) |
+| `principal_usd` | `u64` | 8 | Info: Σ Einzahlungen − anteilige Auszahlungen |
+| `fee_checkpoint` | `u128` | 16 | `acc_fee_per_share` beim letzten Settle (E8) |
+| `fees_claimed_usd` | `u64` | 8 | Info |
+| `unlock_ts` | `i64` | 8 | frühestes Abheben (E9) |
+| `bump` | `u8` | 1 | |
+| `_padding` | `[u8;31]` | 31 | |
+
+`LEN = 8 + 81 + 31 = 120`
 
 ### 1.3 `Market` — PDA `[b"market", market_id.to_le_bytes()]` (`market_id: u16`)
 
@@ -199,17 +232,9 @@ Isolierte Margin, eine Position je (Owner, Markt, Seite); beidseitig gleichzeiti
 
 `LEN = 8 + 160 = 168`
 
-### 1.5 `WithdrawRequest` — PDA `[b"withdraw", owner.key()]`
+### 1.5 ~~`WithdrawRequest`~~ — gestrichen (E9, 02.09.2026)
 
-| Feld | Typ | Bytes | Kommentar |
-|---|---|---|---|
-| `owner` | `Pubkey` | 32 | |
-| `shares` | `u64` | 8 | im `lp_escrow` geparkt |
-| `request_ts` | `i64` | 8 | Execute erst nach `withdraw_delay_sec` |
-| `bump` | `u8` | 1 | |
-| `_padding` | `[u8;15]` | 15 | |
-
-`LEN = 8 + 64 = 72`. Ein Request je Owner gleichzeitig (`init` schlägt bei zweitem fehl — bewusst; Cancel/Execute räumt via `close = owner` auf).
+Kein Request/Claim-Konto mehr: Abheben ist nach Ablauf von `LpPosition.unlock_ts` sofort möglich, begrenzt durch freies Kapital und `max_utilization_withdraw_bps` (`withdraw_lp`). Die Sperre ab letzter Einzahlung ersetzt den Delay als Sniping-Schutz.
 
 ### 1.6 `CollateralAccount` (Stretch, NICHT v1)
 
@@ -1595,6 +1620,7 @@ Produktion: vorbefülltes Devnet-Wallet, Priority Fees, zweiter vorbereiteter Ta
 11. **Keine Token/Points/Governance, kein Referral** — nichts, was nach Airdrop-Farm riecht.
 12. **Keine Geo-/Compliance-Maschinerie** über einen ehrlichen Devnet-/Nicht-Angebots-Hinweis hinaus.
 13. **Kein Geyser/Streaming-Umbau, keine neue DB/Infra** — Railway/Neon/Redis/BullMQ bleiben exakt wie sie sind; der Perp-Teil ist ein weiterer Feature-Ordner, kein Replatforming.
+14. **Keine User-/Strategie-Vaults in v1 — aber fest auf der Roadmap (Armin, 02.09.2026).** Hyperliquid-Muster: jeder kann einen Vault eröffnen, andere zahlen ein, der Leader handelt mit dem gepoolten USDC unsere Märkte; PnL anteilig, Leader-Gewinnbeteiligung (HL: 10 %), Leader-Mindestanteil (HL: 5 %), kurze Sperre für Einzahler. Kommt NACH dem Kern (Protokoll-Vault + Trading), darf auch noch während des Hackathons gebaut werden, wenn der Kern steht. Bis dahin: Protokoll-Vault = HLP-Rolle ohne Strategien, weil bei uns der Vault selbst die Gegenseite ist.
 ### Kapitel-4-Entscheidungen
 
 1. **Wallet-Stack (E3, 02.09.2026): Privy.** `@privy-io/react-auth` v3 = Login + embedded Solana-Wallet + externe Wallets (Wallet-Standard-Connectors) in einem Provider; signiert `Uint8Array` ⇒ Browser ohne web3.js. Server baut Tx mit web3.js v1 + Anchor-v1-Client (offiziell NUR web3.js-v1-kompatibel). Ersetzt wallet-adapter UND Clerk.
@@ -1617,7 +1643,7 @@ Produktion: vorbefülltes Devnet-Wallet, Priority Fees, zweiter vorbereiteter Ta
 
 1. **Offizielle Fall-2026-Regeln:** Das Rules-PDF für den 28.09.-Hackathon ist noch nicht publiziert. Verifizieren (V3-Aufgabe): exakte „Pre-existing code"-Klausel (Guides sagen ~2-Monate-Regel, nur Hackathon-Arbeit wird gewertet — passt das bestehende Terminal als „Infrastruktur" darunter oder muss die Abgrenzung im Video explizit erklärt werden?), Deadline-Uhrzeit am 02.11., Track-Auswahl, Länderausschlüsse.
 2. **UI-Sprache — ENTSCHIEDEN 02.09.2026 (Armin): komplette Oberfläche englisch.** Alle Routen (`/account`, `/issuers`, `/methodology`), alle Microcopy, Zahlen/Daten en-US über `lib/fmt.ts`; DESIGN.md-Regel angepasst. Code-Kommentare und Planungsdokumente bleiben deutsch. Die deutschen UI-Mockups in diesem Kapitel sind damit als Wortlaut überholt, ihre Struktur gilt weiter.
-3. **Devnet-USDC:** eigener Test-Mint mit Faucet-Authority (empfohlen, volle Kontrolle) vs. Circle-Devnet-USDC (realistischer, aber kein Mint-Recht → Faucet müsste aus einem vorbefüllten Pool zahlen). Bestätigen bis V2.
+3. **Devnet-USDC — ENTSCHIEDEN 02.09.2026 (E5):** eigener Test-Mint, Mint-Authority beim Worker-Key, Faucet 10.000 USDC je Klick + einmalig 0,25 SOL je Wallet (E4).
 4. **Jupiter-RPS-Budget für M2:** Konvergenz-Indizes brauchen dauerhaft frische 10k-Quotes für bis zu 43 Wrapper; heute laufen Quotes nur für Viewer + Top-25 alle 15 s. Reicht das Free-Tier (1 RPS org-weit) für Pilot-3-Märkte, und ab wie vielen M2-Märkten ist der Developer-Plan (25 $/Monat, 10 RPS) Pflicht? In V1 messen.
 5. **Funding-Formel je Markttyp** (v. a. M2: Premium wogegen? OI-Imbalance allein?) und Maintenance-Margin-Sätze — wird im V3-Risk-Spec final; dieses Kapitel nimmt nur „kumulativer Funding-Index" als Mechanik an.
 6. **Kalender-Diskrepanz:** Auftrag nennt „4 Wochen Vorlauf", 08.09.–27.09. sind 3 Wochen — hier gelöst durch V0 = laufende Woche (01.–07.09., Konzept). Bestätigen, dass das der gemeinten Zählung entspricht.
@@ -1625,3 +1651,4 @@ Produktion: vorbefülltes Devnet-Wallet, Priority Fees, zweiter vorbereiteter Ta
 8. **M3 ANTHROPIC-Composite:** liquiditätsgewichteter Composite braucht ≥ 2 Ampel-taugliche Wrapper-Quellen; für SPCX belegt (Backpack/Tessera/PreStocks), für ANTHROPIC prüfen (Messung 4 zeigte ANTHROPIC in den Top-10-Aktivsten, Wrapper-Zahl/Qualität aber ungeprüft). Fallback: M3-Start nur mit SPCX, ANTHROPIC folgt bei Datenlage.
 9. **Keeper-Berechtigung:** v1 permissioned (nur eigenes Keeper-Wallet darf `liquidate`). Permissionless + Incentive-Fee wäre dezentraler-erzählbar im Pitch — lohnt der Mehraufwand in H3? Empfehlung: nein (Nicht-Ziel), aber als Roadmap-Folie nennen.
 10. **PnL-Reserve im NAV:** Wie unrealisierte Trader-PnL im LP-Kurs berücksichtigt wird (mark-to-index vs. nur realisierte PnL) beeinflusst Deposit/Withdraw-Fairness — gehört ins Programm-/Risk-Kapitel des Orchestrators, hier nur als Abhängigkeit markiert.
+11. **Wallet-Login live umbauen — ENTSCHIEDEN 03.09.2026 (Armin): später, nicht jetzt.** Privys Modal besitzt den Wallet-Login-Flow und reagiert nicht auf Phantoms Kontowechsel (Befund: Phantom bindet die Verbindung je Tab an das zuerst verbundene Konto, Privy trennt nicht). Heutiger Stand: Brücke trennt externe Wallets nach gescheitertem Versuch, Wechsel greift nach Schließen des Modals. Zielbild wie klassische dApps: eigener Wallet-Pfad mit `useConnectWallet` + `useLoginWithSiws` (Nachricht für das tatsächlich verbundene Konto, `accountChanged`/`change` ⇒ Reconnect + neue Signatur), eigener „Connect wallet"-Knopf, Privy-Modal nur für Email/Google. Umsetzung nach dem Kern von Durchgang 3.

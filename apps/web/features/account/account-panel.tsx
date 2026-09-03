@@ -7,7 +7,9 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useIdentityToken, useLogin, usePrivy } from '@privy-io/react-auth';
 import { useExportWallet } from '@privy-io/react-auth/solana';
+import { isDevnet } from '../../lib/cluster.ts';
 import { fmtDate, fmtNum, fmtSol } from '../../lib/fmt.ts';
+import { DevnetTools } from './devnet-tools.tsx';
 import {
   embeddedSolanaWallet,
   loginIdentity,
@@ -17,8 +19,8 @@ import {
 } from './wallets.ts';
 
 interface Balances {
-  wallets: { address: string; sol: number }[];
-  usdc: number | null;
+  wallets: { address: string; sol: number; usdc: number | null }[];
+  usdcMint: string | null;
 }
 
 const small = { padding: '4px 10px', fontSize: 12 } as const;
@@ -144,12 +146,10 @@ export function AccountPanel({
 
   const identity = loginIdentity(user);
   const primary = embedded ?? wallets[0] ?? null;
-  const primarySol = primary
-    ? (balances?.wallets.find((b) => b.address === primary.address)?.sol ?? null)
-    : null;
-  // Die Route liefert usdc ehrlich als null, bis der Test-USDC-Mint existiert —
-  // sobald sie einen Wert liefert, erscheint er hier ohne weitere Änderung.
-  const usdc = balances?.usdc ?? null;
+  const primaryBalance = primary ? (balances?.wallets.find((b) => b.address === primary.address) ?? null) : null;
+  const primarySol = primaryBalance?.sol ?? null;
+  // null, solange kein Test-USDC-Mint konfiguriert ist — ehrlich „—" statt 0.
+  const usdc = primaryBalance?.usdc ?? null;
 
   const copy = async (address: string) => {
     try {
@@ -193,10 +193,14 @@ export function AccountPanel({
         <Stat
           label="USDC · Devnet"
           value={balanceError || usdc == null ? '—' : `${fmtNum(usdc)} USDC`}
-          hint={balanceError ? undefined : usdc == null ? 'Test USDC arrives with the faucet' : undefined}
+          hint={balanceError ? undefined : usdc == null ? 'Test USDC mint not configured yet' : undefined}
         />
         <Stat label="Wallets" value={String(wallets.length)} />
       </div>
+
+      {isDevnet && primary && (
+        <DevnetTools address={primary.address} identityToken={identityToken} onChanged={() => void loadBalances()} />
+      )}
 
       <div className="panel" style={{ marginTop: 16, overflow: 'hidden' }}>
         <Row label="Signed in as">

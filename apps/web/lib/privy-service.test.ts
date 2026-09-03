@@ -3,6 +3,7 @@ import { createPrivyService, type PrivyRootApi } from './privy-service.ts';
 
 const rootApi = (result: 'signed-in' | 'cancelled', authenticated = true): PrivyRootApi => ({
   signIn: vi.fn(async () => result),
+  completeSignIn: vi.fn(async () => result),
   refreshSession: vi.fn(async () => authenticated),
 });
 
@@ -11,15 +12,17 @@ describe('createPrivyService', () => {
     const api = rootApi('signed-in');
     const load = vi.fn(async () => api);
     const svc = createPrivyService(load);
-    const [a, b, c] = await Promise.all([svc.signIn(), svc.signIn(), svc.refreshSession()]);
-    expect([a, b, c]).toEqual(['signed-in', 'signed-in', true]);
+    const [a, b, c, d] = await Promise.all([svc.signIn(), svc.signIn(), svc.refreshSession(), svc.completeSignIn()]);
+    expect([a, b, c, d]).toEqual(['signed-in', 'signed-in', true, 'signed-in']);
     expect(load).toHaveBeenCalledTimes(1);
     expect(api.signIn).toHaveBeenCalledTimes(2);
+    expect(api.completeSignIn).toHaveBeenCalledTimes(1);
   });
 
-  it('Abbruch kommt als "cancelled" zurück', async () => {
+  it('Abbruch kommt als "cancelled" zurück — auch beim OAuth-Abschluss', async () => {
     const svc = createPrivyService(async () => rootApi('cancelled'));
     expect(await svc.signIn()).toBe('cancelled');
+    expect(await svc.completeSignIn()).toBe('cancelled');
   });
 
   it('nach einem fehlgeschlagenen Laden wird beim nächsten Aufruf erneut geladen', async () => {

@@ -39,8 +39,14 @@ const envSchema = z.object({
   // Bewusst ungenutzt; liegt in .env.local für die v2-Messung bereit.
   HELIUS_WEBSOCKET_URL: z.string().optional(),
   SOLANA_RPC_URL: z.string().optional(),
-  // Devnet (Perp-Phase): Konto-Salden, später Faucet/Keeper. Leer = öffentlicher Devnet-RPC.
+  // Devnet (Perp-Phase): Konto-Salden, Faucet, Publisher. Leer = öffentlicher Devnet-RPC.
   SOLANA_DEVNET_RPC_URL: z.string().optional(),
+  // Devnet-Hot-Key (base58 oder JSON-Array): Faucet-Mint-Authority, SOL-Grants,
+  // Oracle-Publisher. NUR Worker/Scripts; vor Mainnet rotieren (CLAUDE.md).
+  SOLANA_PAYER_SECRET_KEY: z.string().optional(),
+  SOLANA_PAYER_PUBKEY: z.string().optional(),
+  // Eigener Test-USDC-Mint (E5), angelegt von scripts/create-test-usdc-mint.ts.
+  TEST_USDC_MINT: z.string().optional(),
   WS_PORT: z.coerce.number().default(8081),
   // Schützt /api/admin/* (x-admin-token-Header). Unset => Admin-API fail-closed.
   ADMIN_TOKEN: z.string().optional(),

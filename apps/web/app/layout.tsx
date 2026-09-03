@@ -5,6 +5,7 @@ import { Instrument_Sans, JetBrains_Mono } from 'next/font/google';
 import { SessionRefresher } from '../features/account/session-refresher.tsx';
 import { SignInButton } from '../features/account/sign-in-button.tsx';
 import { primaryViewerWallet, shortAddress } from '../features/account/wallets.ts';
+import { isDevnet } from '../lib/cluster.ts';
 import { hasPrivySession, sessionViewer } from '../lib/session.ts';
 import './globals.css';
 
@@ -36,6 +37,19 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   return (
     <html lang="en" className={`${instrument.variable} ${jetbrains.variable}`}>
       <body>
+        {isDevnet && (
+          // PERP-CONCEPT A.6: eine ruhige Zeile, kein Gelb-Alarm — alle Beträge sind Spielgeld.
+          <div
+            className="hairline-b"
+            style={{ background: 'var(--bg2)', fontSize: 12, textAlign: 'center', padding: '6px 24px' }}
+          >
+            <span style={{ fontWeight: 600 }}>Devnet</span>
+            <span className="muted"> — all balances are play money. </span>
+            <Link href="/account" style={{ color: 'var(--violet-bright)' }}>
+              Get test USDC →
+            </Link>
+          </div>
+        )}
         <header
           style={{
             position: 'sticky',

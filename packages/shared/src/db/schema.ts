@@ -454,6 +454,28 @@ export const perpIndexPoint = pgTable(
   (t) => [primaryKey({ columns: [t.marketId, t.ts] })],
 );
 
+/**
+ * Devnet-Faucet (PERP-CONCEPT E4/E5): jede Anfrage eine Zeile — Rate-Limit
+ * (USDC je Wallet/IP und Tag) und der einmalige SOL-Grant je Wallet werden
+ * aus dieser Historie entschieden; der Worker führt aus und trägt Signatur/Status ein.
+ */
+export const faucetRequest = pgTable(
+  'faucet_request',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    ts: ts('ts').notNull().defaultNow(),
+    wallet: text('wallet').notNull(),
+    ipHash: text('ip_hash'),
+    kind: text('kind').notNull(), // 'usdc' | 'sol'
+    amount: numeric('amount', { precision: 20, scale: 9 }).notNull(), // USDC bzw. SOL, human-readable
+    status: text('status').notNull().default('queued'), // queued | confirmed | failed
+    signature: text('signature'),
+    error: text('error'),
+    doneAt: ts('done_at'),
+  },
+  (t) => [index('faucet_wallet_ts').on(t.wallet, t.ts), index('faucet_ip_ts').on(t.ipHash, t.ts)],
+);
+
 export const swapLog = pgTable('swap_log', {
   id: bigserial('id', { mode: 'number' }).primaryKey(),
   ts: ts('ts').notNull().defaultNow(),

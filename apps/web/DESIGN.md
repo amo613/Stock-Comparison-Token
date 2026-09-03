@@ -61,6 +61,9 @@ Liquidität). Der Wortmarken-Platzhalter „fairwert_" lebt in `app/layout.tsx`
    öffnet das Modal über der aktuellen Seite (kein Remount). Nur `/account`
    mountet `PrivyProviders` im eigenen Baum. Neue Privy-Aktionen (Signieren)
    kommen als Methoden auf den Dienst, nie als Hooks in Seiten-Komponenten.
+   Google-OAuth ist ein Voll-Redirect zurück auf die Startseite des Logins:
+   der Sign-in-Button erkennt `privy_oauth_code` in der URL und schließt den
+   Login über `completeSignIn()` ab (Befund 02.09.2026: sonst zweiter Klick).
 5. Dichte vor Weißraum: Das Vorbild ist ein Trading-Terminal (Hyperliquid,
    Linear-Präzision), kein SaaS-Landing. Asymmetrie ist erwünscht.
 6. Server Components per Default; `'use client'` nur für Chart, Live-Ticker,

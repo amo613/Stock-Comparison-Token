@@ -10,12 +10,21 @@ import { multiplierJobs } from './multiplier/index.ts';
 import { discoveryJobs } from './discovery/index.ts';
 import { maintenanceJobs } from './maintenance/index.ts';
 import { perpJobs } from './perp/index.ts';
+import { faucetJobs } from './faucet/index.ts';
+import { oracleLoops } from './oracle/index.ts';
 import type { JobCtx, JobDef, LoopDef } from './types.ts';
 
 const QUEUE = 'jobs';
 
-const jobs: JobDef[] = [...pricingJobs, ...multiplierJobs, ...discoveryJobs, ...maintenanceJobs, ...perpJobs];
-const loops: LoopDef[] = [...pricingLoops];
+const jobs: JobDef[] = [
+  ...pricingJobs,
+  ...multiplierJobs,
+  ...discoveryJobs,
+  ...maintenanceJobs,
+  ...perpJobs,
+  ...faucetJobs,
+];
+const loops: LoopDef[] = [...pricingLoops, ...oracleLoops];
 
 const ctx: JobCtx = { db: getDb(), redis: createRedis(), pub: createRedis() };
 
@@ -51,6 +60,10 @@ for (const old of await queue.getJobSchedulers()) {
   await queue.removeJobScheduler(old.key);
 }
 for (const job of jobs) {
+  if (job.everyMs === undefined) {
+    console.log(`[worker] on-demand job ${job.name}`);
+    continue;
+  }
   const every = typeof job.everyMs === 'function' ? job.everyMs(cfg) : job.everyMs;
   await queue.upsertJobScheduler(job.name, { every }, { name: job.name });
   console.log(`[worker] scheduled ${job.name} every ${every}ms`);
@@ -62,9 +75,10 @@ const bullWorker = new Worker(
   async (bullJob) => {
     const def = byName.get(bullJob.name);
     if (!def) throw new Error(`unknown job: ${bullJob.name}`);
-    await def.run(ctx);
+    await def.run(ctx, bullJob.data, { attempt: bullJob.attemptsMade + 1, maxAttempts: bullJob.opts.attempts ?? 1 });
   },
-  { connection: createRedis(), concurrency: 4 },
+  // name ⇒ Redis-Client-Name, damit das Web per queue.getWorkersCount() sieht, ob ein Worker hängt (Faucet-Gate)
+  { connection: createRedis(), concurrency: 4, name: 'ssc-worker' },
 );
 bullWorker.on('failed', (job, err) => {
   console.error(`[worker] ${job?.name} failed:`, err.message);

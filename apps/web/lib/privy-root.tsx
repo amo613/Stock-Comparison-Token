@@ -6,6 +6,7 @@
 import { useEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { useLogin, useModalStatus, usePrivy } from '@privy-io/react-auth';
+import { useWallets, type ConnectedStandardSolanaWallet } from '@privy-io/react-auth/solana';
 import { PrivyProviders } from '../app/privy-providers.tsx';
 import type { PrivyRootApi, SignInResult } from './privy-service.ts';
 
@@ -13,6 +14,20 @@ interface Bridge {
   login(): void;
   authenticated: boolean;
 }
+
+// Phantom bindet die Seitenverbindung je Tab an das zuerst verbundene Konto;
+// jeder weitere connect() liefert es erneut, bis disconnect() gerufen wird
+// (Messung 03.09.2026: kein accountChanged beim Wechsel, nur Reload half).
+// Privy trennt beim Schließen des Modals nicht. Endet ein Wallet-Login ohne
+// Erfolg, trennen wir deshalb die externen Wallets — der nächste Klick
+// verbindet dann das in Phantom aktive Konto (so machen es wallet-adapter-
+// basierte dApps auf accountChanged).
+let externalWallets: ConnectedStandardSolanaWallet[] = [];
+const disconnectExternalWallets = () => {
+  const external = externalWallets.filter((w) => w.standardWallet.name !== 'Privy');
+  externalWallets = [];
+  void Promise.allSettled(external.map((w) => w.disconnect()));
+};
 
 const deferred = <T,>() => {
   let resolve!: (value: T) => void;
@@ -28,37 +43,60 @@ let pendingSignIn: { resolve: (r: SignInResult) => void } | null = null;
 // Wird Privy nie „ready“ (Netz blockiert, App-ID falsch), darf kein Aufrufer
 // ewig hängen — der Button fällt dann auf den Weg über /account zurück.
 const READY_TIMEOUT_MS = 15_000;
-const whenReady = (): Promise<void> =>
+// OAuth-Abschluss = Code-Tausch über Privys Server; danach ist Schluss mit Warten.
+const COMPLETE_TIMEOUT_MS = 30_000;
+// Privy schließt das Modal teils einen Tick BEVOR der Login als abgeschlossen
+// gemeldet wird (Wallet-Signatur, OAuth-„Verifying“). Ein Schließen zählt deshalb
+// erst nach einer Schonfrist als Abbruch — und nie, wenn inzwischen eingeloggt.
+const CLOSE_GRACE_MS = 1_500;
+
+const withTimeout = <T,>(promise: Promise<T>, ms: number, what: string): Promise<T> =>
   Promise.race([
-    readyGate.promise,
-    new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error('Privy did not become ready within 15 s')), READY_TIMEOUT_MS),
-    ),
+    promise,
+    new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`${what} within ${ms / 1000} s`)), ms)),
   ]);
 
+const whenReady = (): Promise<void> => withTimeout(readyGate.promise, READY_TIMEOUT_MS, 'Privy did not become ready');
+
 const settle = (result: SignInResult) => {
-  pendingSignIn?.resolve(result);
+  const pending = pendingSignIn;
   pendingSignIn = null;
+  if (pending && result === 'cancelled') disconnectExternalWallets();
+  pending?.resolve(result);
 };
 
 function BridgeComponent() {
   const { ready, authenticated } = usePrivy();
   const { isOpen } = useModalStatus();
+  const { wallets } = useWallets();
   const { login } = useLogin({
     onComplete: () => settle('signed-in'),
     onError: () => settle('cancelled'),
   });
 
   useEffect(() => {
+    externalWallets = wallets;
+  }, [wallets]);
+
+  useEffect(() => {
     bridge = { login: () => login(), authenticated };
     if (ready) readyGate.resolve();
+    // Eingeloggt, egal auf welchem Weg (OAuth-Rücksprung, Wallet) ⇒ Erfolg melden.
+    if (authenticated) settle('signed-in');
   }, [login, ready, authenticated]);
 
   // Modal ohne Login geschlossen (onError feuert nicht bei jedem Schließen).
   const wasOpen = useRef(false);
   useEffect(() => {
-    if (wasOpen.current && !isOpen) settle('cancelled');
+    if (wasOpen.current && !isOpen) {
+      const t = setTimeout(() => {
+        if (!bridge?.authenticated) settle('cancelled');
+      }, CLOSE_GRACE_MS);
+      wasOpen.current = isOpen;
+      return () => clearTimeout(t);
+    }
     wasOpen.current = isOpen;
+    return undefined;
   }, [isOpen]);
 
   return null;
@@ -77,14 +115,29 @@ export const mountPrivyRoot = (): PrivyRootApi => {
       </PrivyProviders>,
     );
   }
+  const waitForResult = () => {
+    const wait = deferred<SignInResult>();
+    pendingSignIn = wait;
+    return wait.promise;
+  };
   return {
     signIn: async () => {
       await whenReady();
       if (!bridge) throw new Error('Privy root not ready');
-      const wait = deferred<SignInResult>();
-      pendingSignIn = wait;
+      const result = waitForResult();
       bridge.login();
-      return wait.promise;
+      return result;
+    },
+    completeSignIn: async () => {
+      await whenReady();
+      if (!bridge) throw new Error('Privy root not ready');
+      if (bridge.authenticated) return 'signed-in';
+      // Kein login(): Privy hat den Code aus der URL beim Mounten selbst aufgegriffen.
+      try {
+        return await withTimeout(waitForResult(), COMPLETE_TIMEOUT_MS, 'OAuth sign-in did not complete');
+      } finally {
+        pendingSignIn = null;
+      }
     },
     refreshSession: async () => {
       await whenReady();

@@ -1,0 +1,41 @@
+// Bestätigung per Polling, nie per signatureSubscribe (Lehre aus web3-equity §7:
+// manche RPCs — Devnet erst recht — können kein WebSocket). Gemeinsam für Web
+// (Execute-Route), Worker (Faucet/Publisher) und Scripts (Bootstrap).
+import type { Connection, Keypair, Transaction } from '@solana/web3.js';
+
+const POLL_MS = 1_000;
+
+/** Wartet bis 'confirmed' oder bis der Blockhash abgelaufen ist — dann Fehler, kein Raten. */
+export const confirmByPolling = async (
+  connection: Connection,
+  signature: string,
+  lastValidBlockHeight: number,
+  timeoutMs = 60_000,
+): Promise<void> => {
+  const started = Date.now();
+  for (;;) {
+    const { value } = await connection.getSignatureStatuses([signature]);
+    const status = value[0];
+    if (status?.err) throw new Error(`Transaction failed on-chain: ${JSON.stringify(status.err)}`);
+    if (status && (status.confirmationStatus === 'confirmed' || status.confirmationStatus === 'finalized')) return;
+    if (Date.now() - started > timeoutMs) throw new Error(`Transaction not confirmed within ${timeoutMs / 1000} s`);
+    const height = await connection.getBlockHeight('confirmed');
+    if (height > lastValidBlockHeight) throw new Error('Blockhash expired before confirmation');
+    await new Promise((r) => setTimeout(r, POLL_MS));
+  }
+};
+
+/** Signieren (erster Signer zahlt), senden mit Preflight, per Polling bestätigen. */
+export const sendAndConfirmByPolling = async (
+  connection: Connection,
+  tx: Transaction,
+  signers: [Keypair, ...Keypair[]],
+): Promise<string> => {
+  const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash('confirmed');
+  tx.recentBlockhash = blockhash;
+  tx.feePayer = signers[0].publicKey;
+  tx.sign(...signers);
+  const signature = await connection.sendRawTransaction(tx.serialize(), { skipPreflight: false });
+  await confirmByPolling(connection, signature, lastValidBlockHeight);
+  return signature;
+};

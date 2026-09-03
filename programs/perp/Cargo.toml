@@ -1,0 +1,26 @@
+[package]
+name = "perp"
+version = "0.1.0"
+description = "fairwert perp — peer-to-pool perpetuals on tokenized equities, cash-settled in USDC"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "perp"
+
+[features]
+no-entrypoint = []
+no-idl = []
+no-log-ix-name = []
+cpi = ["no-entrypoint"]
+idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build"]
+default = []
+
+[dependencies]
+anchor-lang = { version = "1.1.2", features = ["init-if-needed"] }
+anchor-spl = { version = "1.1.2", features = ["token", "associated_token"] }
+
+# Anchor-Makros prüfen interne Feature-Flags — als bekannte Werte deklarieren,
+# sonst 20 „unexpected cfg"-Warnungen je Build (Anchor-Template-Standard).
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("anchor-debug", "custom-heap", "custom-panic"))', 'cfg(target_os, values("solana"))'] }
