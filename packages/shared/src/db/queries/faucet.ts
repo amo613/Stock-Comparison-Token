@@ -1,6 +1,6 @@
 // Faucet-Historie (faucet_request): Rate-Limit-Grundlage für die Web-Route,
 // Arbeitsliste für den Worker.
-import { and, desc, eq, gte, inArray, lt, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import type { Db } from '../client.ts';
 import { faucetRequest } from '../schema.ts';
 import type { FaucetHistoryRow, FaucetKind } from '../../faucet/policy.ts';
@@ -13,6 +13,7 @@ export interface FaucetRequestRow {
   amount: string;
   status: string;
   signature: string | null;
+  sentAt: Date | null;
   error: string | null;
 }
 
@@ -68,6 +69,7 @@ export const getFaucetRequests = async (db: Db, ids: number[]): Promise<FaucetRe
       amount: faucetRequest.amount,
       status: faucetRequest.status,
       signature: faucetRequest.signature,
+      sentAt: faucetRequest.sentAt,
       error: faucetRequest.error,
     })
     .from(faucetRequest)
@@ -76,14 +78,26 @@ export const getFaucetRequests = async (db: Db, ids: number[]): Promise<FaucetRe
   return rows;
 };
 
-/** Wartende Zeilen älter als `olderThan` als fehlgeschlagen abschließen (kein Worker hat sie abgeholt). */
+/**
+ * Nie gesendete, wartende Zeilen älter als `olderThan` als fehlgeschlagen abschließen
+ * (kein Worker hat sie abgeholt). Zeilen MIT Signatur bleiben dem Worker überlassen —
+ * ihre Transaktion kann gelandet sein, ein Ablauf hier wäre eine doppelte Auszahlung.
+ */
 export const expireStaleFaucetRequests = async (db: Db, olderThan: Date): Promise<number> => {
   const rows = await db
     .update(faucetRequest)
     .set({ status: 'failed', error: 'expired — no worker picked this request up', doneAt: new Date() })
-    .where(and(eq(faucetRequest.status, 'queued'), lt(faucetRequest.ts, olderThan)))
+    .where(and(eq(faucetRequest.status, 'queued'), isNull(faucetRequest.signature), lt(faucetRequest.ts, olderThan)))
     .returning({ id: faucetRequest.id });
   return rows.length;
+};
+
+/** Signatur VOR dem Senden festhalten — ein Retry prüft dann den Chain-Status statt erneut zu zahlen. */
+export const markFaucetSent = async (db: Db, id: number, signature: string) => {
+  await db
+    .update(faucetRequest)
+    .set({ signature, sentAt: new Date(), error: null })
+    .where(eq(faucetRequest.id, id));
 };
 
 export const markFaucetRequest = async (

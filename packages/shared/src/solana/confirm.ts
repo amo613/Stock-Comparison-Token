@@ -2,6 +2,7 @@
 // manche RPCs — Devnet erst recht — können kein WebSocket). Gemeinsam für Web
 // (Execute-Route), Worker (Faucet/Publisher) und Scripts (Bootstrap).
 import type { Connection, Keypair, Transaction } from '@solana/web3.js';
+import bs58 from 'bs58';
 
 const POLL_MS = 1_000;
 
@@ -25,17 +26,25 @@ export const confirmByPolling = async (
   }
 };
 
-/** Signieren (erster Signer zahlt), senden mit Preflight, per Polling bestätigen. */
+/**
+ * Signieren (erster Signer zahlt), senden mit Preflight, per Polling bestätigen.
+ * `onSigned` läuft NACH dem Signieren und VOR dem Senden — der Aufrufer kann die
+ * Signatur persistieren, damit ein Retry den Chain-Status prüft statt erneut zu zahlen.
+ */
 export const sendAndConfirmByPolling = async (
   connection: Connection,
   tx: Transaction,
   signers: [Keypair, ...Keypair[]],
+  opts: { onSigned?: (signature: string) => Promise<void> } = {},
 ): Promise<string> => {
   const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash('confirmed');
   tx.recentBlockhash = blockhash;
   tx.feePayer = signers[0].publicKey;
   tx.sign(...signers);
-  const signature = await connection.sendRawTransaction(tx.serialize(), { skipPreflight: false });
+  if (!tx.signature) throw new Error('Transaction has no signature after signing');
+  const signature = bs58.encode(tx.signature);
+  await opts.onSigned?.(signature);
+  await connection.sendRawTransaction(tx.serialize(), { skipPreflight: false });
   await confirmByPolling(connection, signature, lastValidBlockHeight);
   return signature;
 };

@@ -69,11 +69,13 @@ export const POST = withErrors(async (request) => {
     db,
     decision.grants.map((g) => ({ wallet: wallet.address, ipHash, kind: g.kind, amount: g.amount })),
   );
-  // Drei Versuche mit Backoff: RPC-Aussetzer kosten keinen Grant; bestätigte Zeilen überspringt der Job.
+  // Sechs Versuche mit Backoff (5 s … 80 s, zusammen > 120 s): RPC-Aussetzer kosten keinen
+  // Grant, und eine gesendete, noch unbestätigte Signatur bekommt Zeit zu landen, bevor der
+  // Job neu sendet (worker faucet/retry.ts). Bestätigte Zeilen überspringt der Job.
   await queue.add(
     'faucet',
     { ids },
-    { attempts: 3, backoff: { type: 'exponential', delay: 5_000 }, removeOnComplete: true, removeOnFail: 50 },
+    { attempts: 6, backoff: { type: 'exponential', delay: 5_000 }, removeOnComplete: true, removeOnFail: 50 },
   );
   return Response.json({ ids, wallet: wallet.address, grants: decision.grants });
 });

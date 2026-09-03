@@ -469,7 +469,10 @@ export const faucetRequest = pgTable(
     kind: text('kind').notNull(), // 'usdc' | 'sol'
     amount: numeric('amount', { precision: 20, scale: 9 }).notNull(), // USDC bzw. SOL, human-readable
     status: text('status').notNull().default('queued'), // queued | confirmed | failed
+    // signature + sent_at werden VOR dem Senden gesetzt: ein Retry prüft erst den
+    // Chain-Status, statt blind erneut zu zahlen (Idempotenz je Zeile).
     signature: text('signature'),
+    sentAt: ts('sent_at'),
     error: text('error'),
     doneAt: ts('done_at'),
   },

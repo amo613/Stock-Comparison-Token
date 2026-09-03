@@ -1,0 +1,1 @@
+ALTER TABLE "faucet_request" ADD COLUMN "sent_at" timestamp with time zone;
