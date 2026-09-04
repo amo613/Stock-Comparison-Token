@@ -6,12 +6,10 @@ try {
   /* Env kommt dann aus der Umgebung (CI/Railway) */
 }
 
-// Migrationen laufen über die DIREKTE Verbindung (plan.md §5).
-const url = (process.env.NEON_DB_URL ?? '').replace('-pooler.', '.');
-
+// Migrationen laufen gegen DATABASE_URL — lokal die TCP-Proxy-URL der Railway-TimescaleDB.
 export default defineConfig({
   schema: './packages/shared/src/db/schema.ts',
   out: './drizzle',
   dialect: 'postgresql',
-  dbCredentials: { url },
+  dbCredentials: { url: process.env.DATABASE_URL ?? '' },
 });

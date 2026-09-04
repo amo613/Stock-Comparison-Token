@@ -21,7 +21,9 @@ import { z } from 'zod';
 }
 
 const envSchema = z.object({
-  NEON_DB_URL: z.string().min(1),
+  // Postgres/TimescaleDB auf Railway: Dienste über das private Netz (…railway.internal),
+  // lokal/Migrationen über den TCP-Proxy. Vorher NEON_DB_URL (bis 04.09.2026).
+  DATABASE_URL: z.string().min(1),
   JUPITER_API_KEY: z.string().min(1),
   // Zweites Jupiter-Profil mit EIGENEM Limit (gemessen 02.09.2026: getrennte
   // 429-Töpfe). Rollen: A = Preise/Tag, B = Ultra. Fehlt B, läuft alles über A.
@@ -60,6 +62,3 @@ export const solanaRpcUrl = () =>
 
 export const solanaDevnetRpcUrl = () =>
   env.SOLANA_DEVNET_RPC_URL || 'https://api.devnet.solana.com';
-
-// Migrationen brauchen die direkte (ungepoolte) Verbindung.
-export const directDbUrl = () => env.NEON_DB_URL.replace('-pooler.', '.');

@@ -12,7 +12,7 @@ export default defineConfig({
     testTimeout: 60_000,
     hookTimeout: 60_000,
     env: {
-      NEON_DB_URL: 'postgresql://test:test@localhost/test',
+      DATABASE_URL: 'postgresql://test:test@localhost/test',
       JUPITER_API_KEY: 'test-api-key',
     },
   },

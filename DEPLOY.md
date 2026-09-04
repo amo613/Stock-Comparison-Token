@@ -140,6 +140,38 @@ Datei umbenennen + Journal-Tag → `npm run db:migrate`, direkte Neon-URL). Fill
 nach jeder bestätigten Perp-Tx und der Keeper nach Liquidationen; Snapshots der Worker-Loop
 `perp-vault-snapshot` (5 min) — die 7d-APR erscheint erst nach ≥ 1 Tag Punkten.
 
+## Datenbank auf Railway (seit 04.09.2026)
+
+Neon hat am 04.09.2026 das Transfer-Limit des Free-Plans gerissen und jede Verbindung
+mit „exceeded the data transfer quota" abgelehnt — auch den Dump. Entscheidung Armin:
+Schema und Logik neu auf Railway, ohne die alten Daten. Was sich selbst zurückholt:
+Katalog (Discovery-Job), Preise/Referenzen (Sweep, Pyth, Finnhub), Index-Ticks (ab
+sofort), Fills (Nachlese-Loop von der Chain), Snapshots (ab sofort). Verloren: die
+Preis-Historie vor dem Umzug, Faucet-Historie (SOL-Grant wird erneut gewährt).
+
+| Was | Wert |
+|---|---|
+| Dienst | `timescale` im Projekt Stock-Comparison, Image `timescale/timescaledb:2.29.2-pg17-oss` (Apache-2, kein TSL) |
+| Volume | `/var/lib/postgresql/data`, `PGDATA=/var/lib/postgresql/data/pgdata` |
+| Variablen | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` auf dem Dienst; Verbraucher bekommen `DATABASE_URL` als Referenz `postgresql://${{timescale.POSTGRES_USER}}:${{timescale.POSTGRES_PASSWORD}}@${{timescale.RAILWAY_PRIVATE_DOMAIN}}:5432/${{timescale.POSTGRES_DB}}` |
+| Netz | Dienste über das private Netz (kein Egress); lokal + Migrationen über den TCP-Proxy des Dienstes (Dashboard → timescale → Settings → Networking → TCP Proxy, Port 5432) |
+
+Reihenfolge nach einem Neuaufbau:
+
+```bash
+export DATABASE_URL='postgresql://fairwert:…@<tcp-proxy-host>:<port>/fairwert'   # oder in .env.local
+npm run db:migrate                     # 0000 … 0006: Tabellen, Extensions, Hypertables, config-Seed
+npx tsx scripts/seed.ts                # Emittenten
+npx tsx scripts/db-check.ts            # Tabellen/Hypertables/Seeds prüfen
+# Worker läuft: Discovery füllt underlying/token (~ Minuten), Sweep/Pyth/Finnhub die Preise,
+# Ampel braucht 3 Läufe bis „liquid“ (~ 9 h) — M2-Märkte brauchen liquide Wrapper.
+npx tsx scripts/seed-perp-markets.ts   # perp_market-Zeilen (ids wie on-chain: 1–7, 11–14)
+npx tsx scripts/perp-bootstrap.ts      # idempotent: legt nur fehlende Market-Accounts an
+```
+
+Ohne TCP-Proxy geht dasselbe aus dem Worker-Container heraus (privates Netz):
+`railway ssh --service worker -- npm run db:migrate` usw. — das Image enthält Repo und devDeps.
+
 ## Schritt 6 — Railway + Commit
 
 Worker braucht `SOLANA_PAYER_SECRET_KEY`/`_PUBKEY`, `SOLANA_DEVNET_RPC_URL`, `TEST_USDC_MINT`;

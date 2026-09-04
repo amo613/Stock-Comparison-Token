@@ -40,10 +40,15 @@ Alles nach **Karpathy-Prinzip** und **Ponytail-Prinzip** (Skills in
 - **Kein Spread live**, bevor der Woche-1-Normalisierungsbeweis bestanden ist.
 - Kein Geyser, kein Pool-Decoding, kein permanenter Helius-WebSocket, keine
   Tiers (Redis-Due-Queue mit Score), `JUPITER_FEE_BPS=0` bis Messung Woche 6.
-- **Neon**: nur Apache-2-Timescale — keine Compression, keine Continuous
-  Aggregates, kein `add_retention_policy`. Rollups + Retention als
-  BullMQ-Jobs. Gepoolte URL für Web, direkte für Migrationen; Scale-to-Zero
-  einplanen (großzügige Timeouts).
+- **Datenbank = TimescaleDB als eigener Railway-Dienst `timescale` (seit
+  04.09.2026, Image `timescale/timescaledb:2.29.2-pg17-oss`; Neon hatte das
+  Transfer-Limit des Free-Plans gerissen und ALLE Verbindungen gesperrt, die
+  Daten sind verloren — Entscheidung Armin: Schema neu, ohne Daten)**: nur
+  Apache-2-Timescale — keine Compression, keine Continuous Aggregates, kein
+  `add_retention_policy`. Rollups + Retention als BullMQ-Jobs. Client =
+  node-postgres-Pool über `DATABASE_URL`; Dienste über das private Railway-Netz
+  (kein Egress), lokal/Migrationen über den TCP-Proxy. Runbook: DEPLOY.md
+  „Datenbank auf Railway".
 - Jupiter-Rate-Limits gelten **pro Organisation** — mehrere Keys bringen nichts.
 
 **Gemessen am 31.08.2026 (MEASUREMENTS.md — geht vor Annahmen in plan.md §4):**
@@ -191,12 +196,12 @@ Wallet-Login-Umbau (Kap. 4 Frage 11, Armin: später), SL/TP (v1.1), Orderbuch-Fr
 
 ## Umgebung
 
-- `.env.local`: `JUPITER_API_KEY`, `NEON_DB_URL`, `JUPITER_REFERRAL_ACCOUNT`,
+- `.env.local`: `JUPITER_API_KEY`, `DATABASE_URL` (Railway-TCP-Proxy), `JUPITER_REFERRAL_ACCOUNT`,
   `HELIUS_RPC_URL`, `PYTH_API_KEY`, `FINNHUB_API_KEY`, Privy
   (`NEXT_PUBLIC_PRIVY_APP_ID`, `NEXT_PUBLIC_PRIVY_CLIENT_ID` — für den
   Browser bestimmt, Schutz = Allowed Origins; `PRIVY_APP_SECRET` nur Server),
   `SOLANA_PAYER_SECRET_KEY`/`_PUBKEY` (Devnet-Hot-Key — vor Mainnet
-  rotieren). Neon-MCP-Server ist mit dem Connection-String verbunden.
+  rotieren). Der Neon-MCP-Server ist seit dem Umzug ohne Funktion.
 - Produktion läuft auf Railway (worker, ws-fanout, web, Redis) aus
   `amo613/Stock-Comparison-Token` main; lokale Worker NICHT parallel starten
   (Jupiter-Org-Limit ⇒ 429).

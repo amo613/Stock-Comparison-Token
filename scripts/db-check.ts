@@ -1,4 +1,4 @@
-// Sanity-Check der Neon-DB: Tabellen, Hypertables, Seeds. Nach Migrationen
+// Sanity-Check der Datenbank (Railway-TimescaleDB): Tabellen, Hypertables, Seeds. Nach Migrationen
 // und Deploys ausführen: npx tsx scripts/db-check.ts
 import { sql } from 'drizzle-orm';
 import { createDb } from '@ssc/shared/db/client';
